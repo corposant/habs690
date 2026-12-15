@@ -4,8 +4,8 @@ A tiny floating macOS gadget that plays the TSN 690 Montreal live radio stream,
 styled after the iTunes 5/6 mini player. Its display switches between a
 spectrum analyzer and the Canadiens game clock and score.
 
-A personal project, built from source on your own Mac. There is no download
-and no installer.
+A personal project for fellow fans. You build it from source on your own Mac,
+which takes three commands and about a minute. See [Install](#install).
 
 
 <img width="601" height="342" alt="habs690" src="https://github.com/user-attachments/assets/59ac3135-fc6e-46ac-b582-a32f58724cd2" />
@@ -14,9 +14,14 @@ and no installer.
 
 ## Install
 
+There is no ready-made download, on purpose. The app is not signed with a
+paid Apple developer certificate, and current macOS refuses to open a
+downloaded app like that. An app you build yourself opens normally.
+
 **You need**
 
-- macOS 12 or later. It has only been built and run on one Mac, on macOS 27.
+- macOS 12 or later, on Apple silicon or Intel. It has only been built and
+  run on one Mac, on macOS 27.
 - Apple's Command Line Tools, for the Swift compiler: `xcode-select --install`
 - A network connection, for the stream and the scoreboard.
 
@@ -27,6 +32,9 @@ git clone https://github.com/corposant/habs690.git
 cd habs690
 ./build.sh
 ```
+
+Or download the source of a [release](https://github.com/corposant/habs690/releases),
+unzip it, and run `./build.sh` in that folder.
 
 `build.sh` compiles everything in `Sources/`, installs `Habs690.app` into
 `~/Applications` (replacing any earlier copy) and launches it. Playback starts

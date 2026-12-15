@@ -7,8 +7,9 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
-APP="$HOME/Applications/Habs690.app"
 OUT="build"
+MIN_MACOS="12.0"   # keep in step with LSMinimumSystemVersion in Info.plist
+MODE="${1:-}"
 
 if ! command -v swiftc >/dev/null 2>&1; then
   echo "Swift compiler not found. Install Apple's Command Line Tools first:"
@@ -18,11 +19,12 @@ fi
 
 mkdir -p "$OUT"
 echo "Compiling…"
-swiftc -O Sources/*.swift -o "$OUT/Habs690"
+swiftc -O -target "$(uname -m)-apple-macos$MIN_MACOS" Sources/*.swift -o "$OUT/Habs690"
 
-[ "${1:-}" = "--no-install" ] && { echo "Built: $OUT/Habs690"; exit; }
-[ "${1:-}" = "--test" ] && exec "$OUT/Habs690" --selftest
+[ "$MODE" = "--no-install" ] && { echo "Built: $OUT/Habs690"; exit; }
+[ "$MODE" = "--test" ] && exec "$OUT/Habs690" --selftest
 
+APP="$HOME/Applications/Habs690.app"
 pkill -x Habs690 2>/dev/null || true
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$OUT/Habs690" "$APP/Contents/MacOS/Habs690"
