@@ -7,6 +7,11 @@ spectrum analyzer and the Canadiens game clock and score.
 A personal project, built from source on your own Mac. There is no download
 and no installer.
 
+
+<img width="601" height="342" alt="habs690" src="https://github.com/user-attachments/assets/59ac3135-fc6e-46ac-b582-a32f58724cd2" />
+
+<img width="543" height="279" alt="habs_score" src="https://github.com/user-attachments/assets/d115a46d-1a94-44ff-8586-640d6de720c1" />
+
 ## Install
 
 **You need**
