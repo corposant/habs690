@@ -170,7 +170,12 @@ point at an unencrypted stream server.
 - The build is signed ad hoc for the Mac it is built on. Copying the built
   app to another Mac is not supported; build it there instead.
 - The station and team are fixed in the code, in `Config.swift`.
-- There is no licence file yet.
+
+## Licence
+
+The code is under the MIT licence; see [LICENSE](LICENSE). The licence covers
+the code only, not the Canadiens logo in `Resources/`, the stream or the
+scoreboard data.
 
 ## Not affiliated
 
