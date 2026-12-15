@@ -3,6 +3,7 @@
 #
 #   ./build.sh              build, install and launch
 #   ./build.sh --no-install build only (the binary stays in build/)
+#   ./build.sh --test       build, then check the game clock against real past games
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -20,6 +21,7 @@ echo "Compiling…"
 swiftc -O Sources/*.swift -o "$OUT/Habs690"
 
 [ "${1:-}" = "--no-install" ] && { echo "Built: $OUT/Habs690"; exit; }
+[ "${1:-}" = "--test" ] && exec "$OUT/Habs690" --selftest
 
 pkill -x Habs690 2>/dev/null || true
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"

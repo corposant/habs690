@@ -85,14 +85,32 @@ Open with ⌘, or from the right-click menu.
 
 ### The game clock view
 
-- **During a game:** the score on the top line, the period and clock under it,
-  and a progress bar whose diamond tracks how far through regulation the game
+The gadget's day runs from 5 AM to 5 AM in your local time.
+
+| When | Top line | Second line | Bottom row |
+|---|---|---|---|
+| No game today | Last game's final score | `Final` | Full progress bar |
+| Game day, from 5 AM | `CAR @ MTL` | `Today · 7:00 PM EST` | Both teams' records |
+| About 30 minutes before the start | `CAR @ MTL` | `Pregame · 7:00 PM EST` | Both teams' records |
+| During the game | `CAR  2 – 1  MTL` | `2nd Period · 12:34` | Progress bar |
+| Intermission | The score | `End of 2nd · 15:20` | Progress bar |
+| Overtime | The score | `Overtime · 3:10` | Full progress bar |
+| Shootout | The score | `Shootout` | One mark per shot |
+| After the game, until 5 AM | The final score | `Final`, `Final · Overtime` or `Final · Shootout` | Full progress bar, or the shootout marks |
+
+- **The last score stays** until the next game day, however many days away
+  that is. At 5 AM on a game day the display switches to that day's game.
+- **Start times** are in your Mac's time zone, with its abbreviation.
+- **Progress bar:** its diamond tracks how far through regulation the game
   is. The marks on the bar are the intermissions.
-- **Before a game:** the matchup and the start time, in your local time.
-- **After a game:** the final score, until the NHL feed's date rolls over.
-  Then it moves on to the next game.
-- **Nothing coming up:** a final from the last day and a half, otherwise
-  "No game on the schedule".
+- **Shootout marks:** away team on the left, home on the right. A filled
+  circle is a goal, a cross is a miss, an empty circle is a shot still to
+  come. Past seven rounds, the latest seven are shown.
+- **Playoffs:** before and after a game the bottom row shows the series, as
+  in `R1 · Game 6 · Tied 3–3`. During the game the series moves up to the
+  second line: `2OT · 12:34 · Gm 6 · MTL leads 3–2`. Overtime periods count
+  up for as long as the game runs: `Overtime`, `2OT`, `3OT`, `4OT`.
+- **Nothing in the feed:** "No game on the schedule".
 - **Spoilers:** the score usually changes before you hear the goal call,
   because the radio stream runs behind real time.
 - **Stale data:** if a live score is more than 75 seconds old, the clock stops
@@ -113,6 +131,7 @@ only Apple's frameworks (AppKit, AVFoundation, AudioToolbox, Accelerate).
 | `Interface.swift` | Drawing: the window body, the round buttons and the display in both views. |
 | `AppDelegate.swift` | Window setup, menus, the controls, playback state, diagnostics and the `AVPlayer` fallback. |
 | `Settings.swift` | The saved settings and the Settings window. |
+| `SelfTest.swift` | The game clock checks that `./build.sh --test` runs. |
 
 Outside `Sources/`:
 
@@ -135,6 +154,9 @@ Outside `Sources/`:
   The team's own feed is the normal source. After two bad answers in a
   row it uses the league-wide feed for 15 minutes, then goes back. Being
   offline never switches feeds.
+- **Shootouts.** The scoreboard feed says a game is in a shootout but not
+  how it is going, so during one the gadget also reads that game's own feed
+  for the attempts.
 - **Refresh timing.** With the game view showing: every 10 seconds during a
   game, 30 seconds in pregame or near puck drop, 2 minutes otherwise. With the
   analyzer showing: every minute during a game, 5 minutes otherwise. After a
@@ -150,6 +172,18 @@ Outside `Sources/`:
 
 The app allows plain-http connections because the station's redirect can
 point at an unencrypted stream server.
+
+## Self-test
+
+```
+./build.sh --test
+```
+
+Builds, then checks the game clock against real past games: overtime and
+shootout results, multi-overtime playoff games with their series, and which
+game shows at each point of a week of the Canadiens' schedule. It prints PASS
+or FAIL per check. It does not install anything and does not touch the
+audio.
 
 ## Troubleshooting
 
@@ -170,8 +204,9 @@ point at an unencrypted stream server.
 - The stream address and the scoreboard feed are unofficial entry points.
   Either can change or disappear without notice, and the gadget breaks if
   they do.
-- The intermission, overtime and shootout wording has not yet been watched
-  against a real game in those states.
+- The intermission, overtime, shootout and playoff displays are checked
+  against the feed's data for past games, and have not yet been watched live
+  through a real game in those states.
 - The build is signed ad hoc for the Mac it is built on. Copying the built
   app to another Mac is not supported; build it there instead.
 - The station and team are fixed in the code, in `Config.swift`.
