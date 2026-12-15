@@ -1,0 +1,395 @@
+import AppKit
+import AVFoundation
+
+// MARK: - App
+
+final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
+    var window: NSWindow!
+    var playButton: RoundButton!
+    var volumeButton: RoundButton!
+    var lcd: LCDView!
+    var slider: NSSlider!
+    let popover = NSPopover()
+    var diagItem: NSMenuItem!
+    var modeItem: NSMenuItem!
+
+    let analyzer = SpectrumAnalyzer()
+    lazy var stream = StreamEngine(analyzer: analyzer)
+    let watcher = GameWatcher()
+    var spectrumTimer: Timer?
+    var gameTimer: Timer?
+    var pollCountdown = 0
+
+    var wantsPlay = false
+    var failures = 0
+    var generation = 0
+    var lastError = "none"
+
+    // Fallback: plain AVPlayer (plays fine, but can't drive the spectrum).
+    var useLegacy = false
+    var engineStrikes = 0
+    var player: AVPlayer?
+    var itemObs: NSKeyValueObservation?
+    var playerObs: NSKeyValueObservation?
+    var endObs: NSObjectProtocol?
+    var legacyFeed = 0
+
+    func applicationDidFinishLaunching(_ note: Notification) {
+        let size = NSSize(width: 330, height: 68)
+
+        // A real titled window with a hidden, transparent title bar: this is
+        // what gives the standard red / yellow / green traffic lights.
+        window = NSWindow(contentRect: NSRect(origin: .zero, size: size),
+                          styleMask: [.titled, .closable, .miniaturizable, .fullSizeContentView],
+                          backing: .buffered, defer: false)
+        window.title = "Habs690"
+        window.titleVisibility = .hidden
+        window.titlebarAppearsTransparent = true
+        window.isReleasedWhenClosed = false
+        window.level = .floating
+        window.hidesOnDeactivate = false
+        window.isMovableByWindowBackground = true
+        window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+        window.appearance = NSAppearance(named: .aqua)
+        window.standardWindowButton(.zoomButton)?.isEnabled = false
+        window.setFrame(NSRect(origin: .zero, size: size), display: false)
+
+        let body = ChassisView(frame: NSRect(origin: .zero, size: size))
+        body.autoresizingMask = [.width, .height]
+        window.contentView = body
+
+        // Left column: traffic lights on top, transport underneath.
+        playButton = RoundButton(title: "", target: self, action: #selector(toggle))
+        playButton.isBordered = false
+        playButton.glyphSize = 13
+        playButton.frame = NSRect(x: 11, y: 7, width: 34, height: 34)
+        body.addSubview(playButton)
+
+        volumeButton = RoundButton(title: "", target: self, action: #selector(showVolume(_:)))
+        volumeButton.isBordered = false
+        volumeButton.glyphSize = 9.5
+        volumeButton.frame = NSRect(x: 50, y: 12, width: 24, height: 24)
+        volumeButton.toolTip = "Volume"
+        body.addSubview(volumeButton)
+
+        // The display.
+        lcd = LCDView(frame: NSRect(x: 84, y: 7, width: 238, height: 54))
+        lcd.mode = LCDView.Mode(rawValue: UserDefaults.standard.integer(forKey: "lcdMode")) ?? .analyzer
+        lcd.onToggle = { [weak self] in self?.toggleMode() }
+        body.addSubview(lcd)
+
+        // Volume lives in a pop-up under the speaker button.
+        let saved = UserDefaults.standard.object(forKey: "volume") as? Double ?? 0.8
+        slider = NSSlider(value: saved, minValue: 0, maxValue: 1,
+                          target: self, action: #selector(volumeChanged))
+        slider.isVertical = true
+        slider.controlSize = .small
+        slider.frame = NSRect(x: 10, y: 10, width: 20, height: 120)
+        let popView = NSView(frame: NSRect(x: 0, y: 0, width: 40, height: 140))
+        popView.addSubview(slider)
+        let vc = NSViewController()
+        vc.view = popView
+        popover.contentViewController = vc
+        popover.contentSize = popView.frame.size
+        popover.behavior = .transient
+        updateVolumeIcon()
+
+        let menu = NSMenu()
+        menu.addItem(withTitle: "Play / Pause", action: #selector(toggle), keyEquivalent: "")
+        menu.addItem(withTitle: "Jump to Live", action: #selector(jumpToLive), keyEquivalent: "")
+        modeItem = menu.addItem(withTitle: "Show Game Clock", action: #selector(toggleMode), keyEquivalent: "")
+        menu.addItem(.separator())
+        diagItem = menu.addItem(withTitle: "Diagnostics", action: #selector(copyDiagnostics), keyEquivalent: "")
+        menu.addItem(.separator())
+        menu.addItem(withTitle: "Quit Habs690", action: #selector(quitApp), keyEquivalent: "")
+        for item in menu.items { item.target = self }
+        menu.delegate = self
+        body.menu = menu
+
+        stream.onState = { [weak self] state in self?.streamStateChanged(state) }
+        watcher.onUpdate = { [weak self] in self?.gameFeedUpdated() }
+        updateGameDisplay()
+
+        if !window.setFrameUsingName("TSN690GadgetV3"), let screen = NSScreen.main {
+            let v = screen.visibleFrame
+            window.setFrameOrigin(NSPoint(x: v.maxX - size.width - 20, y: v.maxY - size.height - 20))
+        }
+        window.setFrameAutosaveName("TSN690GadgetV3")
+        window.orderFrontRegardless()
+
+        // One-second heartbeat: runs the game clock and decides when to re-fetch.
+        watcher.refresh()
+        pollCountdown = 60
+        let gt = Timer(timeInterval: 1, repeats: true) { [weak self] _ in self?.gameTick() }
+        RunLoop.main.add(gt, forMode: .common)
+        gameTimer = gt
+
+        start()
+    }
+
+    // The red traffic light closes the only window, which quits the gadget.
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+
+    // MARK: Controls
+
+    func setStatus(_ s: String) { lcd.status = s }
+
+    func setPlaying(_ playing: Bool) { playButton.symbol = playing ? "pause.fill" : "play.fill" }
+
+    func updateVolumeIcon() {
+        let v = slider.doubleValue
+        volumeButton.symbol = v <= 0.001 ? "speaker.slash.fill"
+            : v < 0.34 ? "speaker.wave.1.fill"
+            : v < 0.67 ? "speaker.wave.2.fill" : "speaker.wave.3.fill"
+    }
+
+    @objc func showVolume(_ sender: NSButton) {
+        if popover.isShown {
+            popover.close()
+        } else {
+            popover.show(relativeTo: sender.bounds, of: sender, preferredEdge: .minY)
+        }
+    }
+
+    @objc func volumeChanged() {
+        let v = Float(slider.doubleValue)
+        stream.volume = v
+        player?.volume = v
+        UserDefaults.standard.set(slider.doubleValue, forKey: "volume")
+        updateVolumeIcon()
+    }
+
+    @objc func toggleMode() {
+        lcd.mode = lcd.mode == .analyzer ? .game : .analyzer
+        UserDefaults.standard.set(lcd.mode.rawValue, forKey: "lcdMode")
+        if lcd.mode == .game {
+            watcher.refresh()
+            pollCountdown = 10
+        }
+        updateGameDisplay()
+    }
+
+    var showingGame: Bool { lcd.mode == .game }
+
+    func updateGameDisplay() {
+        lcd.display = GameDisplay.make(game: watcher.game, loaded: watcher.loaded,
+                                       failing: watcher.consecutiveFailures > 0,
+                                       lastSuccess: watcher.lastSuccess, now: Date(), timeZone: .current)
+    }
+
+    /// A fetch finished (well or badly): redraw, and pull the next fetch
+    /// closer if the new situation calls for it (a failure, or a game now live).
+    func gameFeedUpdated() {
+        let wanted = PollPolicy.interval(game: watcher.game, showingGame: showingGame,
+                                         failing: watcher.consecutiveFailures > 0, now: Date())
+        pollCountdown = min(pollCountdown, wanted)
+        updateGameDisplay()
+    }
+
+    func gameTick() {
+        let now = Date()
+        // Only run the clock on data we still trust.
+        if !GameDisplay.isStale(game: watcher.game, lastSuccess: watcher.lastSuccess, now: now) {
+            watcher.tickSecond()
+        }
+        pollCountdown -= 1
+        if pollCountdown <= 0 {
+            watcher.refresh()
+            pollCountdown = PollPolicy.interval(game: watcher.game, showingGame: showingGame,
+                                                failing: watcher.consecutiveFailures > 0, now: now)
+        }
+        updateGameDisplay()
+    }
+
+    @objc func toggle() { wantsPlay ? pause() : resume() }
+
+    @objc func jumpToLive() { start() }
+
+    @objc func quitApp() { NSApp.terminate(nil) }
+
+    // MARK: Diagnostics (right-click menu; click to copy)
+
+    func diagnosticsText() -> String {
+        let mode = useLegacy ? "AVPlayer fallback" : "native engine"
+        return "\(mode) · \(stream.formatInfo) · analyzed \(analyzer.framesSeen) · "
+            + "last error: \(lastError) · score feed (\(watcher.feedName)): \(watcher.lastError)"
+    }
+
+    func menuWillOpen(_ menu: NSMenu) {
+        diagItem.title = diagnosticsText()
+        modeItem.title = lcd.mode == .analyzer ? "Show Game Clock" : "Show Analyzer"
+    }
+
+    @objc func copyDiagnostics() {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(diagnosticsText(), forType: .string)
+    }
+
+    // MARK: Playback
+
+    /// Connects fresh, at the live edge.
+    func start() {
+        wantsPlay = true
+        generation += 1
+        setPlaying(true)
+        setStatus("Connecting")
+        stopAll()
+        analyzer.framesSeen = 0
+        startSpectrumTimer()
+        if useLegacy {
+            startLegacy()
+        } else {
+            stream.volume = Float(slider.doubleValue)
+            stream.start(url: aacFeed)
+        }
+    }
+
+    func stopAll() {
+        stream.stop()
+        teardownLegacy()
+        analyzer.reset()
+    }
+
+    func streamStateChanged(_ state: StreamEngine.State) {
+        switch state {
+        case .buffering:
+            if wantsPlay { setStatus("Buffering") }
+        case .playing:
+            engineStrikes = 0
+            failures = 0
+            if wantsPlay { setStatus("Live") }
+        case .failed(let reason, let hadAudio):
+            lastError = reason
+            if !hadAudio {
+                // Never got sound out of the native engine: after two tries,
+                // fall back to AVPlayer so there is at least audio.
+                engineStrikes += 1
+                if engineStrikes >= 2 { useLegacy = true }
+            }
+            scheduleRestart()
+        }
+    }
+
+    func scheduleRestart() {
+        guard wantsPlay else { return }
+        failures += 1
+        generation += 1
+        let g = generation
+        setStatus("Reconnecting")
+        let delay = min(Double(failures) * 2.0, 15.0)
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+            guard let self = self, self.generation == g, self.wantsPlay else { return }
+            self.start()
+        }
+    }
+
+    func pause() {
+        wantsPlay = false
+        generation += 1
+        let g = generation
+        if useLegacy { player?.pause() } else { stream.pause() }
+        analyzer.reset()
+        setPlaying(false)
+        setStatus("Paused")
+        // Let the bars fall, then stop redrawing.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
+            guard let self = self, self.generation == g else { return }
+            self.spectrumTimer?.invalidate()
+            self.spectrumTimer = nil
+            self.lcd.clearBars()
+        }
+        // A pause longer than a minute drops the connection; resuming then
+        // reconnects at the live edge.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 60) { [weak self] in
+            guard let self = self, self.generation == g else { return }
+            self.stopAll()
+        }
+    }
+
+    /// A short pause picks up where it left off; otherwise reconnect live.
+    func resume() {
+        let alive = useLegacy ? (player?.currentItem?.status == .readyToPlay) : stream.active
+        guard alive else { start(); return }
+        wantsPlay = true
+        generation += 1
+        setPlaying(true)
+        startSpectrumTimer()
+        if useLegacy {
+            setStatus("Buffering")
+            player?.play()
+            armLegacyWatchdog()
+        } else {
+            setStatus("Live")
+            stream.resume()
+        }
+    }
+
+    func startSpectrumTimer() {
+        spectrumTimer?.invalidate()
+        let t = Timer(timeInterval: 1.0 / 30.0, repeats: true) { [weak self] _ in
+            guard let self = self else { return }
+            self.lcd.push(self.analyzer.snapshot())
+        }
+        RunLoop.main.add(t, forMode: .common)
+        spectrumTimer = t
+    }
+
+    // MARK: AVPlayer fallback
+
+    func startLegacy() {
+        let url = legacyFeed % 2 == 0 ? aacFeed : hlsFeed
+        let item = AVPlayerItem(url: url)
+        let p = AVPlayer(playerItem: item)
+        p.volume = Float(slider.doubleValue)
+        player = p
+
+        itemObs = item.observe(\.status) { [weak self] item, _ in
+            DispatchQueue.main.async {
+                if item.status == .failed { self?.legacyFailed() }
+            }
+        }
+        playerObs = p.observe(\.timeControlStatus) { [weak self] p, _ in
+            DispatchQueue.main.async {
+                guard let self = self, self.wantsPlay, self.player === p else { return }
+                if p.timeControlStatus == .playing {
+                    self.failures = 0
+                    self.setStatus("Live · basic")
+                } else {
+                    self.setStatus("Buffering")
+                }
+            }
+        }
+        endObs = NotificationCenter.default.addObserver(
+            forName: Notification.Name("AVPlayerItemFailedToPlayToEndTimeNotification"),
+            object: item, queue: .main
+        ) { [weak self] _ in self?.legacyFailed() }
+
+        p.play()
+        armLegacyWatchdog()
+    }
+
+    func legacyFailed() {
+        guard useLegacy, wantsPlay else { return }
+        legacyFeed += 1
+        lastError = "AVPlayer could not play the feed"
+        teardownLegacy()
+        scheduleRestart()
+    }
+
+    func armLegacyWatchdog() {
+        let g = generation
+        DispatchQueue.main.asyncAfter(deadline: .now() + 12) { [weak self] in
+            guard let self = self, self.generation == g, self.wantsPlay, self.useLegacy else { return }
+            if self.player?.timeControlStatus != .playing { self.legacyFailed() }
+        }
+    }
+
+    func teardownLegacy() {
+        itemObs?.invalidate(); itemObs = nil
+        playerObs?.invalidate(); playerObs = nil
+        if let o = endObs { NotificationCenter.default.removeObserver(o); endObs = nil }
+        player?.pause()
+        player?.replaceCurrentItem(with: nil)
+        player = nil
+    }
+}

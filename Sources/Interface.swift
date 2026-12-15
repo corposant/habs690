@@ -1,0 +1,230 @@
+import AppKit
+
+// MARK: - The look: an iTunes 5/6 mini player, carried forward
+
+let lcdInk = NSColor(srgbRed: 0.15, green: 0.16, blue: 0.12, alpha: 1)
+
+/// Pale platinum body.
+final class ChassisView: NSView {
+    override func draw(_ dirtyRect: NSRect) {
+        NSGradient(starting: NSColor(white: 0.95, alpha: 1), ending: NSColor(white: 0.82, alpha: 1))?
+            .draw(in: bounds, angle: -90)
+        NSColor(white: 1, alpha: 0.9).setFill()
+        NSRect(x: 0, y: bounds.height - 1, width: bounds.width, height: 1).fill()
+    }
+}
+
+/// Round transport-style button.
+final class RoundButton: NSButton {
+    var symbol = "play.fill" { didSet { needsDisplay = true } }
+    var glyphSize: CGFloat = 13
+
+    override var mouseDownCanMoveWindow: Bool { false }
+
+    override func draw(_ dirtyRect: NSRect) {
+        let circle = NSBezierPath(ovalIn: bounds.insetBy(dx: 1, dy: 1))
+        let top = isHighlighted ? NSColor(white: 0.74, alpha: 1) : NSColor(white: 1.0, alpha: 1)
+        let bottom = isHighlighted ? NSColor(white: 0.84, alpha: 1) : NSColor(white: 0.86, alpha: 1)
+        NSGradient(starting: top, ending: bottom)?.draw(in: circle, angle: -90)
+        NSColor(white: 0.42, alpha: 1).setStroke()
+        circle.lineWidth = 0.75
+        circle.stroke()
+
+        let cfg = NSImage.SymbolConfiguration(pointSize: glyphSize, weight: .bold)
+            .applying(NSImage.SymbolConfiguration(paletteColors: [NSColor(white: 0.22, alpha: 1)]))
+        if let img = NSImage(systemSymbolName: symbol, accessibilityDescription: symbol)?
+            .withSymbolConfiguration(cfg) {
+            let s = img.size
+            img.draw(in: NSRect(x: bounds.midX - s.width / 2, y: bounds.midY - s.height / 2,
+                                width: s.width, height: s.height))
+        }
+    }
+}
+
+/// The little round button at the left of the display that flips its view.
+final class ToggleDot: NSView {
+    var onClick: (() -> Void)?
+    override var mouseDownCanMoveWindow: Bool { false }
+
+    override func draw(_ dirtyRect: NSRect) {
+        let d: CGFloat = 11
+        let r = NSRect(x: bounds.midX - d / 2, y: bounds.midY - d / 2, width: d, height: d)
+        let circle = NSBezierPath(ovalIn: r)
+        lcdInk.withAlphaComponent(0.85).setStroke()
+        circle.lineWidth = 1
+        circle.stroke()
+        let tri = NSBezierPath()
+        tri.move(to: NSPoint(x: r.midX - 1.6, y: r.midY + 2.8))
+        tri.line(to: NSPoint(x: r.midX + 2.6, y: r.midY))
+        tri.line(to: NSPoint(x: r.midX - 1.6, y: r.midY - 2.8))
+        tri.close()
+        lcdInk.withAlphaComponent(0.85).setFill()
+        tri.fill()
+    }
+
+    override func mouseDown(with event: NSEvent) {}
+    override func mouseUp(with event: NSEvent) {
+        if bounds.contains(convert(event.locationInWindow, from: nil)) { onClick?() }
+    }
+}
+
+/// The paper-and-ink display: spectrum analyzer or game clock.
+final class LCDView: NSView {
+    enum Mode: Int { case analyzer = 0, game = 1 }
+
+    var mode: Mode = .analyzer { didSet { needsDisplay = true } }
+    var status = "" { didSet { needsDisplay = true } }
+    var display = GameDisplay() { didSet { if display != oldValue { needsDisplay = true } } }
+    var onToggle: (() -> Void)?
+
+    private var levels = [Float](repeating: 0, count: SpectrumAnalyzer.bandCount)
+    private var peaks = [Float](repeating: 0, count: SpectrumAnalyzer.bandCount)
+    private let toggle = ToggleDot(frame: .zero)
+
+    override var mouseDownCanMoveWindow: Bool { true }
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        toggle.frame = NSRect(x: 4, y: (frame.height - 22) / 2, width: 22, height: 22)
+        toggle.toolTip = "Switch between the analyzer and the game clock"
+        toggle.onClick = { [weak self] in self?.onToggle?() }
+        addSubview(toggle)
+    }
+
+    required init?(coder: NSCoder) { fatalError("not used") }
+
+    /// Bars rise quickly, fall gradually, and leave a slow-falling peak mark.
+    func push(_ target: [Float]) {
+        for i in 0..<levels.count {
+            let t = i < target.count ? target[i] : 0
+            if t > levels[i] {
+                levels[i] += (t - levels[i]) * 0.6
+            } else {
+                levels[i] = max(t, levels[i] - 0.06)
+            }
+            peaks[i] = max(levels[i], peaks[i] - 0.012)
+        }
+        if mode == .analyzer { needsDisplay = true }
+    }
+
+    func clearBars() {
+        levels = [Float](repeating: 0, count: levels.count)
+        peaks = levels
+        needsDisplay = true
+    }
+
+    private func text(_ s: String, size: CGFloat, weight: NSFont.Weight, alpha: CGFloat,
+                      in rect: NSRect, align: NSTextAlignment, kern: CGFloat = 0) {
+        let p = NSMutableParagraphStyle()
+        p.alignment = align
+        p.lineBreakMode = .byTruncatingTail
+        let attrs: [NSAttributedString.Key: Any] = [
+            .font: NSFont.monospacedDigitSystemFont(ofSize: size, weight: weight),
+            .foregroundColor: lcdInk.withAlphaComponent(alpha),
+            .paragraphStyle: p,
+            .kern: kern,
+        ]
+        (s as NSString).draw(in: rect, withAttributes: attrs)
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        let H = bounds.height
+        let panel = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: 8, yRadius: 8)
+
+        // Paper.
+        NSGraphicsContext.saveGraphicsState()
+        panel.addClip()
+        NSGradient(starting: NSColor(srgbRed: 0.875, green: 0.890, blue: 0.795, alpha: 1),
+                   ending: NSColor(srgbRed: 0.805, green: 0.825, blue: 0.715, alpha: 1))?
+            .draw(in: bounds, angle: -90)
+        // Recessed: a soft shadow under the top lip.
+        NSGradient(starting: NSColor(white: 0, alpha: 0.16), ending: NSColor(white: 0, alpha: 0))?
+            .draw(in: NSRect(x: 0, y: H - 5, width: bounds.width, height: 5), angle: -90)
+        NSGraphicsContext.restoreGraphicsState()
+        NSColor(srgbRed: 0.40, green: 0.42, blue: 0.34, alpha: 1).setStroke()
+        panel.lineWidth = 1
+        panel.stroke()
+
+        let cx: CGFloat = 30
+        let cw = bounds.width - cx - 12
+
+        switch mode {
+        case .analyzer: drawAnalyzer(cx: cx, cw: cw, H: H)
+        case .game: drawGame(cx: cx, cw: cw, H: H)
+        }
+    }
+
+    private func drawAnalyzer(cx: CGFloat, cw: CGFloat, H: CGFloat) {
+        text("TSN 690 Montréal", size: 10, weight: .semibold, alpha: 0.92,
+             in: NSRect(x: cx, y: H - 18, width: cw * 0.62, height: 13), align: .left)
+        let live = status == "Live"
+        text((live ? "● " : "") + status.uppercased(), size: 8, weight: .semibold, alpha: 0.7,
+             in: NSRect(x: cx + cw * 0.5, y: H - 17, width: cw * 0.5, height: 11), align: .right, kern: 0.7)
+
+        // Segmented ink columns; unlit segments stay faintly visible, like LCD ghosting.
+        let n = levels.count
+        let gap: CGFloat = 3
+        let w = (cw - gap * CGFloat(n - 1)) / CGFloat(n)
+        let segments = 13
+        let pitch: CGFloat = 2
+        let segH: CGFloat = 1.25
+        let baseY: CGFloat = 7
+
+        for i in 0..<n {
+            let x = cx + CGFloat(i) * (w + gap)
+            let lit = Int((levels[i] * Float(segments)).rounded())
+            let peak = min(segments - 1, Int(peaks[i] * Float(segments)))
+            for s in 0..<segments {
+                let on = s < lit || (s == peak && peaks[i] > 0.04)
+                lcdInk.withAlphaComponent(on ? 0.88 : 0.08).setFill()
+                NSRect(x: x, y: baseY + CGFloat(s) * pitch, width: w, height: segH).fill()
+            }
+        }
+    }
+
+    private func drawGame(cx: CGFloat, cw: CGFloat, H: CGFloat) {
+        let line1 = display.line1
+        let line2 = display.line2
+        let progress = CGFloat(min(1, max(0, display.progress)))
+
+        text(line1, size: 12, weight: .semibold, alpha: 0.95,
+             in: NSRect(x: cx, y: H - 20, width: cw, height: 15), align: .center)
+        text(line2, size: 9.5, weight: .medium, alpha: 0.75,
+             in: NSRect(x: cx, y: H - 33, width: cw, height: 12), align: .center)
+
+        // iTunes' progress capsule and diamond playhead, tracking the game.
+        let bw: CGFloat = min(150, cw)
+        let bx = cx + (cw - bw) / 2
+        let bar = NSRect(x: bx, y: 8, width: bw, height: 6)
+        let capsule = NSBezierPath(roundedRect: bar, xRadius: 3, yRadius: 3)
+
+        NSGraphicsContext.saveGraphicsState()
+        capsule.addClip()
+        lcdInk.withAlphaComponent(0.85).setFill()
+        NSRect(x: bx, y: bar.minY, width: bw * progress, height: bar.height).fill()
+        // Period marks at the one-third and two-thirds points.
+        for third in [CGFloat(1) / 3, CGFloat(2) / 3] where third > progress {
+            lcdInk.withAlphaComponent(0.45).setFill()
+            NSRect(x: bx + bw * third - 0.4, y: bar.minY, width: 0.8, height: bar.height).fill()
+        }
+        NSGraphicsContext.restoreGraphicsState()
+        lcdInk.withAlphaComponent(0.85).setStroke()
+        capsule.lineWidth = 0.8
+        capsule.stroke()
+
+        let px = bx + bw * progress
+        let py = bar.midY
+        let half: CGFloat = 4.5
+        let diamond = NSBezierPath()
+        diamond.move(to: NSPoint(x: px, y: py + half))
+        diamond.line(to: NSPoint(x: px + half, y: py))
+        diamond.line(to: NSPoint(x: px, y: py - half))
+        diamond.line(to: NSPoint(x: px - half, y: py))
+        diamond.close()
+        lcdInk.setFill()
+        diamond.fill()
+        NSColor(srgbRed: 0.84, green: 0.86, blue: 0.755, alpha: 1).setStroke()
+        diamond.lineWidth = 0.8
+        diamond.stroke()
+    }
+}
