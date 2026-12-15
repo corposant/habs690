@@ -15,10 +15,17 @@ final class SpectrumAnalyzer {
     private var sampleRate: Float = 44100
     private var peakDb: Float = 10
 
+    // Shared between the audio thread and the main thread.
     private let lock = NSLock()
     private var levels = [Float](repeating: 0, count: SpectrumAnalyzer.bandCount)
+    private var frames = 0
 
-    var framesSeen = 0   // diagnostics
+    /// Audio frames analysed since the last reset, for the diagnostics.
+    var framesSeen: Int {
+        lock.lock()
+        defer { lock.unlock() }
+        return frames
+    }
 
     init() {
         fftSetup = vDSP_create_fftsetup(log2n, FFTRadix(kFFTRadix2))!
@@ -30,7 +37,9 @@ final class SpectrumAnalyzer {
     func process(_ samples: UnsafePointer<Float>, count: Int, sampleRate rate: Float) {
         guard count > 0 else { return }
         if rate > 0 { sampleRate = rate }
-        framesSeen += count
+        lock.lock()
+        frames += count
+        lock.unlock()
         for i in 0..<count {
             acc[fill] = samples[i]
             fill += 1
@@ -99,9 +108,12 @@ final class SpectrumAnalyzer {
         return levels
     }
 
-    func reset() {
+    /// Drops the bars to zero. With `frameCount`, also restarts the count of
+    /// frames seen.
+    func reset(frameCount: Bool = false) {
         lock.lock()
         levels = [Float](repeating: 0, count: SpectrumAnalyzer.bandCount)
+        if frameCount { frames = 0 }
         lock.unlock()
     }
 }
