@@ -264,9 +264,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func gameTick() {
         let now = Date()
         // Only run the clock on data we still trust.
-        if !GameDisplay.isStale(game: watcher.game, lastSuccess: watcher.lastSuccess, now: now) {
-            watcher.tickSecond()
-        }
+        watcher.tickSecond(runClock: !GameDisplay.isStale(game: watcher.game, lastSuccess: watcher.lastSuccess, now: now))
         pollCountdown -= 1
         if pollCountdown <= 0 {
             watcher.refresh()

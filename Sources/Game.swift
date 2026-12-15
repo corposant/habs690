@@ -12,12 +12,59 @@ private let timeFormatter: DateFormatter = {
     f.dateFormat = "h:mm a"
     return f
 }()
-private let dayTimeFormatter: DateFormatter = {
+private let dayFormatter: DateFormatter = {
     let f = DateFormatter()
     f.locale = posix
-    f.dateFormat = "EEE MMM d · h:mm a"
+    f.dateFormat = "EEE MMM d"
     return f
 }()
+
+/// "7:00 PM EST": a time with the abbreviation of the zone it is shown in.
+private func clockTime(_ date: Date, in timeZone: TimeZone) -> String {
+    timeFormatter.timeZone = timeZone
+    let zone = timeZone.abbreviation(for: date).map { " " + $0 } ?? ""
+    return timeFormatter.string(from: date) + zone
+}
+
+/// The gadget's day runs from 5 AM to 5 AM local time, so that a late game
+/// still belongs to the evening it started on. Returns that day as yyyymmdd.
+func gameDay(of date: Date, in timeZone: TimeZone) -> Int {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = timeZone
+    let c = calendar.dateComponents([.year, .month, .day], from: date.addingTimeInterval(-5 * 3600))
+    return (c.year ?? 0) * 10000 + (c.month ?? 0) * 100 + (c.day ?? 0)
+}
+
+/// Where a playoff series stands.
+struct Series: Equatable {
+    var round = ""          // R1, R2, ECF, WCF, SCF
+    var gameNumber = 0
+    var neededToWin = 4
+    var topSeed = ""
+    var topWins = 0
+    var bottomSeed = ""
+    var bottomWins = 0
+
+    /// "MTL leads 3–2", "Tied 2–2", "MTL wins 4–2".
+    var status: String {
+        if topWins == bottomWins { return "Tied \(topWins)–\(bottomWins)" }
+        let topAhead = topWins > bottomWins
+        let leader = topAhead ? topSeed : bottomSeed
+        let high = max(topWins, bottomWins), low = min(topWins, bottomWins)
+        return "\(leader) \(high >= neededToWin ? "wins" : "leads") \(high)–\(low)"
+    }
+
+    /// "R1 · Game 6 · Tied 3–3"
+    var summary: String {
+        [round, gameNumber > 0 ? "Game \(gameNumber)" : "", status].filter { !$0.isEmpty }.joined(separator: " · ")
+    }
+}
+
+/// One shootout attempt.
+struct ShootoutAttempt: Equatable {
+    var team = ""
+    var goal = false
+}
 
 struct GameInfo: Equatable {
     var id = 0
@@ -33,15 +80,21 @@ struct GameInfo: Equatable {
     var running = false
     var intermission = false
     var start: Date?
+    var awayRecord = ""       // "16-12-6"; the feed only gives it before a game
+    var homeRecord = ""
+    var series: Series?
+    var shootout: [ShootoutAttempt] = []
 
     var isLive: Bool { state == "LIVE" || state == "CRIT" }
     var isFinal: Bool { state == "FINAL" || state == "OFF" }
     var isCalledOff: Bool { scheduleState == "PPD" || scheduleState == "CNCL" || scheduleState == "SUSP" }
+    var isUpcoming: Bool { !isLive && !isFinal }
+    var inShootout: Bool { periodType == "SO" && !isUpcoming }
 
     var periodName: String {
         switch periodType {
         case "SO": return "Shootout"
-        case "OT": return period > 4 ? "\(period - 3)OT" : "Overtime"
+        case "OT": return period > 4 ? "\(period - 3)OT" : "Overtime"   // playoffs: 2OT, 3OT, …
         default:
             switch period {
             case 1: return "1st"
@@ -62,13 +115,23 @@ struct GameInfo: Equatable {
     func detailLine(now: Date, timeZone: TimeZone) -> String {
         if isLive {
             if periodType == "SO" { return "Shootout" }
-            if intermission { return "End of \(periodName) · \(clockText)" }
-            let suffix = periodType == "REG" ? " Period" : ""
-            return "\(periodName)\(suffix) · \(clockText)"
+            // A playoff line also carries the series, so it uses the short
+            // period name to leave room.
+            var line: String
+            if intermission {
+                line = "End of \(periodName)"
+            } else if periodType == "REG" && series == nil {
+                line = "\(periodName) Period"
+            } else {
+                line = periodName
+            }
+            line += " · \(clockText)"
+            if let series = series { line += " · Gm \(series.gameNumber) · \(series.status)" }
+            return line
         }
         if isFinal {
             switch periodType {
-            case "OT": return "Final · Overtime"
+            case "OT": return "Final · \(periodName)"
             case "SO": return "Final · Shootout"
             default: return "Final"
             }
@@ -78,14 +141,12 @@ struct GameInfo: Equatable {
         if scheduleState == "SUSP" { return "Suspended" }
         guard let start = start, scheduleState != "TBD" else { return "Time to be announced" }
 
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = timeZone
-        if calendar.isDate(start, inSameDayAs: now) {
-            timeFormatter.timeZone = timeZone
-            return (state == "PRE" ? "Pregame · " : "Today · ") + timeFormatter.string(from: start)
+        let time = clockTime(start, in: timeZone)
+        if gameDay(of: start, in: timeZone) == gameDay(of: now, in: timeZone) {
+            return (state == "PRE" ? "Pregame · " : "Today · ") + time
         }
-        dayTimeFormatter.timeZone = timeZone
-        return dayTimeFormatter.string(from: start)
+        dayFormatter.timeZone = timeZone
+        return dayFormatter.string(from: start) + " · " + time
     }
 
     /// How far through regulation the game is, 0...1.
@@ -104,19 +165,15 @@ struct GameInfo: Equatable {
 }
 
 enum GameSelector {
-    struct Parsed { var game: GameInfo? }
-    struct Entry { var date: String; var info: GameInfo }
-
-    /// Reads the feed. nil means the data wasn't a scoreboard at all.
-    static func entries(from data: Data) -> (focused: String, games: [Entry])? {
+    /// Reads the team's games out of the feed. nil means the data wasn't a
+    /// scoreboard at all.
+    static func games(from data: Data) -> [GameInfo]? {
         guard let root = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
               let days = root["gamesByDate"] as? [[String: Any]] else { return nil }
-        let focused = root["focusedDate"] as? String ?? ""
         let iso = ISO8601DateFormatter()
 
-        var all: [Entry] = []
+        var all: [GameInfo] = []
         for day in days {
-            let date = day["date"] as? String ?? ""
             for g in (day["games"] as? [[String: Any]] ?? []) {
                 let away = g["awayTeam"] as? [String: Any] ?? [:]
                 let home = g["homeTeam"] as? [String: Any] ?? [:]
@@ -130,6 +187,8 @@ enum GameSelector {
                 info.home = h
                 info.awayScore = away["score"] as? Int ?? 0
                 info.homeScore = home["score"] as? Int ?? 0
+                info.awayRecord = away["record"] as? String ?? ""
+                info.homeRecord = home["record"] as? String ?? ""
                 info.state = g["gameState"] as? String ?? ""
                 info.scheduleState = g["gameScheduleState"] as? String ?? "OK"
                 let descriptor = g["periodDescriptor"] as? [String: Any] ?? [:]
@@ -141,41 +200,55 @@ enum GameSelector {
                     info.intermission = clock["inIntermission"] as? Bool ?? false
                 }
                 if let s = g["startTimeUTC"] as? String { info.start = iso.date(from: s) }
-                all.append(Entry(date: date, info: info))
+                if let s = g["seriesStatus"] as? [String: Any] {
+                    info.series = Series(round: s["seriesAbbrev"] as? String ?? "",
+                                         gameNumber: s["gameNumberOfSeries"] as? Int ?? 0,
+                                         neededToWin: s["neededToWin"] as? Int ?? 4,
+                                         topSeed: s["topSeedTeamAbbrev"] as? String ?? "",
+                                         topWins: s["topSeedWins"] as? Int ?? 0,
+                                         bottomSeed: s["bottomSeedTeamAbbrev"] as? String ?? "",
+                                         bottomWins: s["bottomSeedWins"] as? Int ?? 0)
+                }
+                all.append(info)
             }
         }
-        return (focused, all)
+        return all
     }
 
-    /// Which game to show:
-    ///  1. one in progress;
-    ///  2. the one on the feed's current date (start time, or final score);
-    ///  3. the next one coming up (skipping postponed / cancelled games);
-    ///  4. a final from the last day and a half;
+    /// Reads the shootout attempts, in order, out of a game's "landing" data.
+    static func shootout(from data: Data) -> [ShootoutAttempt]? {
+        guard let root = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+              let summary = root["summary"] as? [String: Any] else { return nil }
+        let shots = (summary["shootout"] as? [[String: Any]] ?? [])
+            .sorted { ($0["sequence"] as? Int ?? 0) < ($1["sequence"] as? Int ?? 0) }
+        return shots.map { shot in
+            let abbrev = shot["teamAbbrev"] as? String
+                ?? (shot["teamAbbrev"] as? [String: Any])?["default"] as? String ?? ""
+            return ShootoutAttempt(team: abbrev, goal: (shot["result"] as? String) == "goal")
+        }
+    }
+
+    /// Which game to show. The day changes at 5 AM local time (see `gameDay`).
+    ///  1. a game in progress;
+    ///  2. today's game: its start time before, its score during and after;
+    ///  3. the last finished game, which stays up until the next game day;
+    ///  4. with no finished game in the feed, the next one coming up;
     ///  otherwise nothing.
-    static func pick(focused: String, games: [Entry], now: Date) -> GameInfo? {
-        if let live = games.first(where: { $0.info.isLive }) { return live.info }
-        if let today = games.first(where: { $0.date == focused }) { return today.info }
+    static func pick(_ games: [GameInfo], now: Date, timeZone: TimeZone) -> GameInfo? {
+        if let live = games.first(where: { $0.isLive }) { return live }
 
-        let earliest = now.addingTimeInterval(-6 * 3600)   // a late start still counts as "next"
-        let upcoming = games.filter {
-            !$0.info.isFinal && !$0.info.isCalledOff && ($0.info.start ?? .distantPast) > earliest
-        }
-        if let next = upcoming.min(by: { ($0.info.start ?? .distantFuture) < ($1.info.start ?? .distantFuture) }) {
-            return next.info
+        let today = gameDay(of: now, in: timeZone)
+        if let game = games.first(where: { g in g.start.map { gameDay(of: $0, in: timeZone) == today } ?? false }) {
+            return game
         }
 
-        let recentCutoff = now.addingTimeInterval(-36 * 3600)
-        let finished = games.filter { $0.info.isFinal && ($0.info.start ?? .distantPast) > recentCutoff }
-        if let last = finished.max(by: { ($0.info.start ?? .distantPast) < ($1.info.start ?? .distantPast) }) {
-            return last.info
+        let finished = games.filter { $0.isFinal && ($0.start ?? .distantFuture) <= now }
+        if let last = finished.max(by: { ($0.start ?? .distantPast) < ($1.start ?? .distantPast) }) {
+            return last
         }
-        return nil
-    }
 
-    static func parse(_ data: Data, now: Date) -> Parsed? {
-        guard let feed = entries(from: data) else { return nil }
-        return Parsed(game: pick(focused: feed.focused, games: feed.games, now: now))
+        let upcoming = games.filter { $0.isUpcoming && !$0.isCalledOff && ($0.start ?? .distantPast) > now }
+        return upcoming.min(by: { ($0.start ?? .distantFuture) < ($1.start ?? .distantFuture) })
     }
 }
 
@@ -226,6 +299,14 @@ struct GameDisplay: Equatable {
     var line1 = teamName
     var line2 = ""
     var progress = 0.0
+    /// Text shown in place of the progress bar: team records before a game,
+    /// the series around a playoff game. Empty means draw the bar.
+    var footer = ""
+    /// In a shootout the attempts are drawn in place of the progress bar.
+    var inShootout = false
+    var shootout: [ShootoutAttempt] = []
+    var away = ""
+    var home = ""
 
     /// Is what we hold too old to present as current?
     static func isStale(game: GameInfo?, lastSuccess: Date?, now: Date) -> Bool {
@@ -255,6 +336,16 @@ struct GameDisplay: Equatable {
         }
         d.line2 = g.detailLine(now: now, timeZone: timeZone)
         d.progress = g.progress
+        d.away = g.away
+        d.home = g.home
+        if g.inShootout {
+            d.inShootout = true
+            d.shootout = g.shootout
+        } else if !g.isLive, let series = g.series {
+            d.footer = series.summary
+        } else if g.isUpcoming, !g.isCalledOff, !g.awayRecord.isEmpty, !g.homeRecord.isEmpty {
+            d.footer = "\(g.away) \(g.awayRecord) · \(g.home) \(g.homeRecord)"
+        }
         if let last = lastSuccess, isStale(game: g, lastSuccess: last, now: now) {
             timeFormatter.timeZone = timeZone
             d.line2 += " · as of " + timeFormatter.string(from: last)
@@ -274,54 +365,102 @@ final class GameWatcher {
     private var policy = FeedPolicy()
     private var inFlight = false
 
+    private var games: [GameInfo] = []
+    // Shootout attempts for one game, fetched separately from the scoreboard.
+    private var shootoutGame = 0
+    private var shootout: [ShootoutAttempt] = []
+    private var shootoutComplete = false
+    private var shootoutInFlight = false
+
     func refresh() {
         guard !inFlight else { return }
         inFlight = true
         let league = policy.useLeague(now: Date())
         feedName = league ? "league" : "team"
-        var request = URLRequest(url: league ? leagueFeed : teamFeed)
-        request.timeoutInterval = 10
-        request.cachePolicy = .reloadIgnoringLocalCacheData
 
-        URLSession.shared.dataTask(with: request) { [weak self] data, response, error in
-            let code = (response as? HTTPURLResponse)?.statusCode ?? 0
-            var parsed: GameSelector.Parsed? = nil
-            var outcome = FeedPolicy.Outcome.badResponse
-            var problem = "unexpected score data (HTTP \(code))"
-            if let error = error {
-                outcome = .networkError
-                problem = error.localizedDescription
-            } else if let data = data, (200...299).contains(code) {
-                parsed = GameSelector.parse(data, now: Date())
-                if parsed != nil { outcome = .ok }
+        fetch(league ? leagueFeed : teamFeed) { [weak self] data, problem in
+            guard let self = self else { return }
+            self.inFlight = false
+            let now = Date()
+            let parsed = data.flatMap { GameSelector.games(from: $0) }
+            let outcome: FeedPolicy.Outcome = parsed != nil ? .ok : (data == nil ? .networkError : .badResponse)
+            self.policy.record(outcome, usedLeague: league, now: now)
+            if let parsed = parsed {
+                self.games = parsed
+                self.loaded = true
+                self.lastSuccess = now
+                self.lastError = "none"
+                self.consecutiveFailures = 0
+                self.choose(now: now)
+                self.refreshShootoutIfNeeded()
+            } else {
+                self.lastError = problem ?? "unexpected score data"
+                self.consecutiveFailures += 1
             }
-            let result = parsed
-            let finalOutcome = outcome
-            let finalProblem = problem
-            DispatchQueue.main.async {
-                guard let self = self else { return }
-                self.inFlight = false
-                let now = Date()
-                self.policy.record(finalOutcome, usedLeague: league, now: now)
-                if let result = result {
-                    self.game = result.game
-                    self.loaded = true
-                    self.lastSuccess = now
-                    self.lastError = "none"
-                    self.consecutiveFailures = 0
-                } else {
-                    self.lastError = finalProblem
-                    self.consecutiveFailures += 1
-                }
-                self.onUpdate?()
-                // Team feed just struck out: ask the league feed right away.
-                if result == nil, !league, self.policy.useLeague(now: now) { self.refresh() }
-            }
-        }.resume()
+            self.onUpdate?()
+            // Team feed just struck out: ask the league feed right away.
+            if parsed == nil, !league, self.policy.useLeague(now: now) { self.refresh() }
+        }
     }
 
-    /// Runs the game clock locally between refreshes.
-    func tickSecond() {
-        game?.tick()
+    /// Call once a second. Runs a live game's clock locally between
+    /// refreshes; otherwise re-chooses the game, so the 5 AM switch to the
+    /// day's game happens on time and not at the next fetch.
+    func tickSecond(runClock: Bool) {
+        if game?.isLive == true {
+            if runClock { game?.tick() }
+        } else if loaded {
+            choose(now: Date())
+        }
+    }
+
+    private func choose(now: Date) {
+        game = GameSelector.pick(games, now: now, timeZone: .current)
+        if let id = game?.id, id == shootoutGame { game?.shootout = shootout }
+    }
+
+    /// The scoreboard says a game is in a shootout but not how it is going;
+    /// the attempts come from the game's own feed. Asked on every refresh
+    /// while the shootout is on, and once more when the game is final.
+    private func refreshShootoutIfNeeded() {
+        guard let g = game, g.inShootout, !shootoutInFlight else { return }
+        if g.id != shootoutGame {
+            shootoutGame = g.id
+            shootout = []
+            shootoutComplete = false
+        }
+        guard !shootoutComplete, let url = URL(string: "https://api-web.nhle.com/v1/gamecenter/\(g.id)/landing") else { return }
+        let id = g.id, final = g.isFinal
+        shootoutInFlight = true
+        fetch(url) { [weak self] data, _ in
+            guard let self = self else { return }
+            self.shootoutInFlight = false
+            guard id == self.shootoutGame, let attempts = data.flatMap({ GameSelector.shootout(from: $0) }) else { return }
+            self.shootout = attempts
+            self.shootoutComplete = final && !attempts.isEmpty
+            if self.game?.id == id { self.game?.shootout = attempts }
+            self.onUpdate?()
+        }
+    }
+
+    /// GETs a feed and answers on the main thread with the data, or with nil
+    /// data when nothing usable came back. `problem` describes a failure; a
+    /// network failure has no data at all, a bad answer has empty data.
+    private func fetch(_ url: URL, completion: @escaping (_ data: Data?, _ problem: String?) -> Void) {
+        var request = URLRequest(url: url)
+        request.timeoutInterval = 10
+        request.cachePolicy = .reloadIgnoringLocalCacheData
+        URLSession.shared.dataTask(with: request) { data, response, error in
+            let code = (response as? HTTPURLResponse)?.statusCode ?? 0
+            let result: (Data?, String?)
+            if let error = error {
+                result = (nil, error.localizedDescription)
+            } else if let data = data, (200...299).contains(code) {
+                result = (data, "unexpected score data")
+            } else {
+                result = (Data(), "unexpected score data (HTTP \(code))")
+            }
+            DispatchQueue.main.async { completion(result.0, result.1) }
+        }.resume()
     }
 }

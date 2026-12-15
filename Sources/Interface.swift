@@ -183,14 +183,68 @@ final class LCDView: NSView {
     }
 
     private func drawGame(cx: CGFloat, cw: CGFloat, H: CGFloat) {
-        let line1 = display.line1
-        let line2 = display.line2
-        let progress = CGFloat(min(1, max(0, display.progress)))
-
-        text(line1, size: 12, weight: .semibold, alpha: 0.95,
+        text(display.line1, size: 12, weight: .semibold, alpha: 0.95,
              in: NSRect(x: cx, y: H - 20, width: cw, height: 15), align: .center)
-        text(line2, size: 9.5, weight: .medium, alpha: 0.75,
+        text(display.line2, size: 9.5, weight: .medium, alpha: 0.75,
              in: NSRect(x: cx, y: H - 33, width: cw, height: 12), align: .center)
+
+        // The bottom row: shootout marks, a line of text, or the progress bar.
+        if display.inShootout {
+            drawShootout(cx: cx, cw: cw)
+        } else if !display.footer.isEmpty {
+            text(display.footer, size: 9, weight: .medium, alpha: 0.75,
+                 in: NSRect(x: cx, y: 5, width: cw, height: 12), align: .center)
+        } else {
+            drawProgress(cx: cx, cw: cw)
+        }
+    }
+
+    /// One mark per shootout attempt, away team on the left: a filled circle
+    /// for a goal, a cross for a miss, an empty circle for a shot still to come.
+    private func drawShootout(cx: CGFloat, cw: CGFloat) {
+        let maxRounds = 7   // what fits; a longer shootout shows its latest rounds
+        let away = display.shootout.filter { $0.team == display.away }
+        let home = display.shootout.filter { $0.team == display.home }
+        let rounds = max(3, away.count, home.count)
+        let shown = min(rounds, maxRounds)
+        let first = rounds - shown
+
+        let d: CGFloat = 6, pitch: CGFloat = 9, labelW: CGFloat = 24, between: CGFloat = 14
+        let groupW = labelW + CGFloat(shown) * pitch - (pitch - d)
+        var x = cx + (cw - (groupW * 2 + between)) / 2
+        let y: CGFloat = 8
+
+        for (abbrev, attempts) in [(display.away, away), (display.home, home)] {
+            text(abbrev, size: 8, weight: .semibold, alpha: 0.8,
+                 in: NSRect(x: x, y: y - 3, width: labelW, height: 11), align: .left)
+            for i in 0..<shown {
+                let r = NSRect(x: x + labelW + CGFloat(i) * pitch, y: y, width: d, height: d)
+                let round = first + i
+                if round >= attempts.count {
+                    lcdInk.withAlphaComponent(0.4).setStroke()
+                    let ring = NSBezierPath(ovalIn: r.insetBy(dx: 0.5, dy: 0.5))
+                    ring.lineWidth = 0.8
+                    ring.stroke()
+                } else if attempts[round].goal {
+                    lcdInk.withAlphaComponent(0.9).setFill()
+                    NSBezierPath(ovalIn: r).fill()
+                } else {
+                    lcdInk.withAlphaComponent(0.75).setStroke()
+                    let cross = NSBezierPath()
+                    cross.move(to: NSPoint(x: r.minX + 0.5, y: r.minY + 0.5))
+                    cross.line(to: NSPoint(x: r.maxX - 0.5, y: r.maxY - 0.5))
+                    cross.move(to: NSPoint(x: r.minX + 0.5, y: r.maxY - 0.5))
+                    cross.line(to: NSPoint(x: r.maxX - 0.5, y: r.minY + 0.5))
+                    cross.lineWidth = 1.1
+                    cross.stroke()
+                }
+            }
+            x += groupW + between
+        }
+    }
+
+    private func drawProgress(cx: CGFloat, cw: CGFloat) {
+        let progress = CGFloat(min(1, max(0, display.progress)))
 
         // iTunes' progress capsule and diamond playhead, tracking the game.
         let bw: CGFloat = min(150, cw)
