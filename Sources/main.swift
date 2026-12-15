@@ -16,6 +16,9 @@ if let i = args.firstIndex(of: "--seticon"), args.count > i + 2 {
     exit(ok ? 0 : 1)
 }
 
+// --selftest: checks the game clock logic against real past games.
+if args.contains("--selftest") { exit(SelfTest.run()) }
+
 let app = NSApplication.shared
 let delegate = AppDelegate()
 app.delegate = delegate

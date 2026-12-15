@@ -126,6 +126,7 @@ only Apple's frameworks (AppKit, AVFoundation, AudioToolbox, Accelerate).
 | `Interface.swift` | Drawing: the window body, the round buttons and the display in both views. |
 | `AppDelegate.swift` | Window setup, menus, the controls, playback state, diagnostics and the `AVPlayer` fallback. |
 | `Settings.swift` | The saved settings and the Settings window. |
+| `SelfTest.swift` | The game clock checks that `./build.sh --test` runs. |
 
 Outside `Sources/`:
 
@@ -167,6 +168,18 @@ Outside `Sources/`:
 The app allows plain-http connections because the station's redirect can
 point at an unencrypted stream server.
 
+## Self-test
+
+```
+./build.sh --test
+```
+
+Builds, then checks the game clock against real past games: overtime and
+shootout results, multi-overtime playoff games with their series, and which
+game shows at each point of a week of the Canadiens' schedule. It prints PASS
+or FAIL per check. It does not install anything and does not touch the
+audio.
+
 ## Troubleshooting
 
 - **Diagnostics.** Open Settings (⌘,). The Diagnostics section updates every
@@ -186,9 +199,9 @@ point at an unencrypted stream server.
 - The stream address and the scoreboard feed are unofficial entry points.
   Either can change or disappear without notice, and the gadget breaks if
   they do.
-- The intermission, overtime, shootout and playoff displays are written from
-  the feed's data for past games, and have not yet been watched against a
-  real game in those states.
+- The intermission, overtime, shootout and playoff displays are checked
+  against the feed's data for past games, and have not yet been watched live
+  through a real game in those states.
 - The build is signed ad hoc for the Mac it is built on. Copying the built
   app to another Mac is not supported; build it there instead.
 - The station and team are fixed in the code, in `Config.swift`.

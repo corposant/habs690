@@ -165,9 +165,9 @@ struct GameInfo: Equatable {
 }
 
 enum GameSelector {
-    /// Reads the team's games out of the feed. nil means the data wasn't a
+    /// Reads one club's games out of the feed. nil means the data wasn't a
     /// scoreboard at all.
-    static func games(from data: Data) -> [GameInfo]? {
+    static func games(from data: Data, for club: String = team) -> [GameInfo]? {
         guard let root = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
               let days = root["gamesByDate"] as? [[String: Any]] else { return nil }
         let iso = ISO8601DateFormatter()
@@ -179,7 +179,7 @@ enum GameSelector {
                 let home = g["homeTeam"] as? [String: Any] ?? [:]
                 let a = away["abbrev"] as? String ?? ""
                 let h = home["abbrev"] as? String ?? ""
-                guard a == team || h == team else { continue }
+                guard a == club || h == club else { continue }
 
                 var info = GameInfo()
                 info.id = g["id"] as? Int ?? 0
@@ -219,11 +219,11 @@ enum GameSelector {
     static func shootout(from data: Data) -> [ShootoutAttempt]? {
         guard let root = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
               let summary = root["summary"] as? [String: Any] else { return nil }
-        let shots = (summary["shootout"] as? [[String: Any]] ?? [])
+        // The attempts are under summary.shootout.events.
+        let shots = ((summary["shootout"] as? [String: Any])?["events"] as? [[String: Any]] ?? [])
             .sorted { ($0["sequence"] as? Int ?? 0) < ($1["sequence"] as? Int ?? 0) }
         return shots.map { shot in
-            let abbrev = shot["teamAbbrev"] as? String
-                ?? (shot["teamAbbrev"] as? [String: Any])?["default"] as? String ?? ""
+            let abbrev = (shot["teamAbbrev"] as? [String: Any])?["default"] as? String ?? ""
             return ShootoutAttempt(team: abbrev, goal: (shot["result"] as? String) == "goal")
         }
     }
