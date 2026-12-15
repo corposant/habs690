@@ -58,8 +58,11 @@ defaults delete local.gadget.habs690
 | Drag anywhere else | Moves the gadget |
 | Right-click | Play/Pause, Jump to Live, the view switch, a diagnostics line, Quit |
 
-- The gadget floats above other windows, appears on every desktop, and has no
-  Dock icon.
+- The gadget floats above other windows and appears on every desktop.
+- It has a Dock icon while running. Clicking it brings the gadget forward, or
+  back from minimised.
+- While it is the active app, the menu bar has Play / Pause (⌘P), Jump to
+  Live (⌘L), the view switch (⌘G), Minimize (⌘M) and Quit (⌘Q).
 - It remembers its position, volume and which view was showing.
 - **Pause:** a pause under a minute resumes where it left off, so you are that
   far behind live. A longer pause drops the connection and resumes at the
@@ -103,7 +106,9 @@ Outside `Sources/`:
 | File | What it holds |
 |---|---|
 | `build.sh` | Build, test, install, launch. |
-| `Info.plist` | The app's name, identifier and settings (no Dock icon; plain-http streams allowed). |
+| `Info.plist` | The app's name, identifier and settings (plain-http streams allowed). |
+| `Resources/AppIcon.icns` | The app icon, as installed. |
+| `Resources/AppIcon.png` | The same icon as a 1024-pixel PNG, kept as the editable source. |
 
 ### How the pieces fit
 
@@ -190,4 +195,5 @@ the `game(...)` and `feed(...)` helpers there build sample feed data.
 
 Not affiliated with or endorsed by TSN, Bell Media, the NHL, the Montreal
 Canadiens or Apple. The stream and the scoreboard feed belong to their
-owners.
+owners, and the Canadiens logo used as the app icon is a trademark of the
+club.

@@ -106,6 +106,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.delegate = self
         body.menu = menu
 
+        buildMainMenu()
+
+        // Show the bare logo in the Dock while running. An icon set this way is
+        // drawn exactly as given, with no rounded-square plate behind it.
+        if let url = Bundle.main.url(forResource: "AppIcon", withExtension: "icns"),
+           let icon = NSImage(contentsOf: url) {
+            NSApp.applicationIconImage = icon
+        }
+
         stream.onState = { [weak self] state in self?.streamStateChanged(state) }
         watcher.onUpdate = { [weak self] in self?.gameFeedUpdated() }
         updateGameDisplay()
@@ -129,6 +138,48 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     // The red traffic light closes the only window, which quits the gadget.
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+
+    // Clicking the Dock icon brings the gadget back, including from minimised.
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        if window.isMiniaturized { window.deminiaturize(nil) }
+        window.makeKeyAndOrderFront(nil)
+        return true
+    }
+
+    /// The menu bar shown while the gadget is the active app.
+    func buildMainMenu() {
+        let main = NSMenu()
+
+        let appItem = NSMenuItem()
+        let appMenu = NSMenu()
+        appMenu.addItem(withTitle: "About Habs690",
+                        action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
+        appMenu.addItem(.separator())
+        appMenu.addItem(withTitle: "Hide Habs690", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
+        appMenu.addItem(withTitle: "Quit Habs690", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        appItem.submenu = appMenu
+        main.addItem(appItem)
+
+        let controlsItem = NSMenuItem()
+        let controls = NSMenu(title: "Controls")
+        let items = [
+            controls.addItem(withTitle: "Play / Pause", action: #selector(toggle), keyEquivalent: "p"),
+            controls.addItem(withTitle: "Jump to Live", action: #selector(jumpToLive), keyEquivalent: "l"),
+            controls.addItem(withTitle: "Switch Analyzer / Game Clock", action: #selector(toggleMode), keyEquivalent: "g"),
+        ]
+        for item in items { item.target = self }
+        controlsItem.submenu = controls
+        main.addItem(controlsItem)
+
+        let windowItem = NSMenuItem()
+        let windowMenu = NSMenu(title: "Window")
+        windowMenu.addItem(withTitle: "Minimize", action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")
+        windowItem.submenu = windowMenu
+        main.addItem(windowItem)
+
+        NSApp.mainMenu = main
+        NSApp.windowsMenu = windowMenu
+    }
 
     // MARK: Controls
 
