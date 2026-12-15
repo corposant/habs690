@@ -155,7 +155,7 @@ final class LCDView: NSView {
     }
 
     private func drawAnalyzer(cx: CGFloat, cw: CGFloat, H: CGFloat) {
-        text("TSN 690 Montréal", size: 10, weight: .semibold, alpha: 0.92,
+        text(stationName, size: 10, weight: .semibold, alpha: 0.92,
              in: NSRect(x: cx, y: H - 18, width: cw * 0.62, height: 13), align: .left)
         let live = status == "Live"
         text((live ? "● " : "") + status.uppercased(), size: 8, weight: .semibold, alpha: 0.7,

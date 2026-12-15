@@ -10,8 +10,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     var lcd: LCDView!
     var slider: NSSlider!
     let popover = NSPopover()
-    var diagItem: NSMenuItem!
     var modeItem: NSMenuItem!
+    lazy var settings = SettingsWindowController(
+        diagnostics: { [unowned self] in self.diagnostics() },
+        canRetryEngine: { [unowned self] in self.useLegacy },
+        retryEngine: { [unowned self] in self.retryMainEngine() },
+        windowPrefsChanged: { [unowned self] in self.applyWindowPrefs() })
 
     let analyzer = SpectrumAnalyzer()
     lazy var stream = StreamEngine(analyzer: analyzer)
@@ -35,6 +39,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     var legacyFeed = 0
 
     func applicationDidFinishLaunching(_ note: Notification) {
+        Prefs.register()
         let size = NSSize(width: 330, height: 68)
 
         // A real titled window with a hidden, transparent title bar: this is
@@ -46,13 +51,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         window.titleVisibility = .hidden
         window.titlebarAppearsTransparent = true
         window.isReleasedWhenClosed = false
-        window.level = .floating
         window.hidesOnDeactivate = false
         window.isMovableByWindowBackground = true
-        window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         window.appearance = NSAppearance(named: .aqua)
         window.standardWindowButton(.zoomButton)?.isEnabled = false
         window.setFrame(NSRect(origin: .zero, size: size), display: false)
+        applyWindowPrefs()
 
         let body = ChassisView(frame: NSRect(origin: .zero, size: size))
         body.autoresizingMask = [.width, .height]
@@ -74,13 +78,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         // The display.
         lcd = LCDView(frame: NSRect(x: 84, y: 7, width: 238, height: 54))
-        lcd.mode = LCDView.Mode(rawValue: UserDefaults.standard.integer(forKey: "lcdMode")) ?? .analyzer
+        lcd.mode = Prefs.lcdMode
         lcd.onToggle = { [weak self] in self?.toggleMode() }
         body.addSubview(lcd)
 
         // Volume lives in a pop-up under the speaker button.
-        let saved = UserDefaults.standard.object(forKey: "volume") as? Double ?? 0.8
-        slider = NSSlider(value: saved, minValue: 0, maxValue: 1,
+        slider = NSSlider(value: Prefs.volume, minValue: 0, maxValue: 1,
                           target: self, action: #selector(volumeChanged))
         slider.isVertical = true
         slider.controlSize = .small
@@ -94,18 +97,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         popover.behavior = .transient
         updateVolumeIcon()
 
-        let menu = NSMenu()
-        menu.addItem(withTitle: "Play / Pause", action: #selector(toggle), keyEquivalent: "")
-        menu.addItem(withTitle: "Jump to Live", action: #selector(jumpToLive), keyEquivalent: "")
-        modeItem = menu.addItem(withTitle: "Show Game Clock", action: #selector(toggleMode), keyEquivalent: "")
-        menu.addItem(.separator())
-        diagItem = menu.addItem(withTitle: "Diagnostics", action: #selector(copyDiagnostics), keyEquivalent: "")
-        menu.addItem(.separator())
-        menu.addItem(withTitle: "Quit Habs690", action: #selector(quitApp), keyEquivalent: "")
-        for item in menu.items { item.target = self }
-        menu.delegate = self
-        body.menu = menu
-
+        body.menu = buildContextMenu()
         buildMainMenu()
 
         // Show the bare logo in the Dock while running. An icon set this way is
@@ -119,11 +111,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         watcher.onUpdate = { [weak self] in self?.gameFeedUpdated() }
         updateGameDisplay()
 
-        if !window.setFrameUsingName("TSN690GadgetV3"), let screen = NSScreen.main {
+        if !window.setFrameUsingName("Habs690Window"), let screen = NSScreen.main {
             let v = screen.visibleFrame
             window.setFrameOrigin(NSPoint(x: v.maxX - size.width - 20, y: v.maxY - size.height - 20))
         }
-        window.setFrameAutosaveName("TSN690GadgetV3")
+        window.setFrameAutosaveName("Habs690Window")
         window.orderFrontRegardless()
 
         // One-second heartbeat: runs the game clock and decides when to re-fetch.
@@ -133,7 +125,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         RunLoop.main.add(gt, forMode: .common)
         gameTimer = gt
 
-        start()
+        if Prefs.playAtLaunch {
+            start()
+        } else {
+            setPlaying(false)
+            setStatus("Paused")
+        }
+    }
+
+    /// Window behaviour chosen in Settings.
+    func applyWindowPrefs() {
+        window.level = Prefs.floatOnTop ? .floating : .normal
+        window.collectionBehavior = Prefs.allDesktops ? [.canJoinAllSpaces, .fullScreenAuxiliary] : []
     }
 
     // The red traffic light closes the only window, which quits the gadget.
@@ -146,6 +149,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         return true
     }
 
+    /// Right-click on the gadget.
+    func buildContextMenu() -> NSMenu {
+        let menu = NSMenu()
+        menu.addItem(withTitle: "Play / Pause", action: #selector(toggle), keyEquivalent: "").target = self
+        menu.addItem(withTitle: "Jump to Live", action: #selector(jumpToLive), keyEquivalent: "").target = self
+        modeItem = menu.addItem(withTitle: "Show Game Clock", action: #selector(toggleMode), keyEquivalent: "")
+        modeItem.target = self
+        menu.addItem(.separator())
+        menu.addItem(withTitle: "Settings…", action: #selector(showSettings), keyEquivalent: "").target = self
+        menu.addItem(.separator())
+        menu.addItem(withTitle: "Quit Habs690", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "")
+        menu.delegate = self
+        return menu
+    }
+
+    func menuWillOpen(_ menu: NSMenu) {
+        modeItem.title = lcd.mode == .analyzer ? "Show Game Clock" : "Show Analyzer"
+    }
+
     /// The menu bar shown while the gadget is the active app.
     func buildMainMenu() {
         let main = NSMenu()
@@ -154,6 +176,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let appMenu = NSMenu()
         appMenu.addItem(withTitle: "About Habs690",
                         action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
+        appMenu.addItem(.separator())
+        appMenu.addItem(withTitle: "Settings…", action: #selector(showSettings), keyEquivalent: ",").target = self
         appMenu.addItem(.separator())
         appMenu.addItem(withTitle: "Hide Habs690", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
         appMenu.addItem(withTitle: "Quit Habs690", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
@@ -206,13 +230,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let v = Float(slider.doubleValue)
         stream.volume = v
         player?.volume = v
-        UserDefaults.standard.set(slider.doubleValue, forKey: "volume")
+        Prefs.volume = slider.doubleValue
         updateVolumeIcon()
     }
 
     @objc func toggleMode() {
         lcd.mode = lcd.mode == .analyzer ? .game : .analyzer
-        UserDefaults.standard.set(lcd.mode.rawValue, forKey: "lcdMode")
+        Prefs.lcdMode = lcd.mode
         if lcd.mode == .game {
             watcher.refresh()
             pollCountdown = 10
@@ -256,24 +280,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc func jumpToLive() { start() }
 
-    @objc func quitApp() { NSApp.terminate(nil) }
-
-    // MARK: Diagnostics (right-click menu; click to copy)
-
-    func diagnosticsText() -> String {
-        let mode = useLegacy ? "AVPlayer fallback" : "native engine"
-        return "\(mode) · \(stream.formatInfo) · analyzed \(analyzer.framesSeen) · "
-            + "last error: \(lastError) · score feed (\(watcher.feedName)): \(watcher.lastError)"
+    @objc func showSettings() {
+        settings.show(level: window.level)
     }
 
-    func menuWillOpen(_ menu: NSMenu) {
-        diagItem.title = diagnosticsText()
-        modeItem.title = lcd.mode == .analyzer ? "Show Game Clock" : "Show Analyzer"
+    // MARK: Diagnostics (shown in Settings)
+
+    func diagnostics() -> [(String, String)] {
+        let updated = watcher.lastSuccess.map { DateFormatter.localizedString(from: $0, dateStyle: .none, timeStyle: .medium) }
+        return [
+            ("Status", lcd.status.isEmpty ? "–" : lcd.status),
+            ("Audio engine", useLegacy ? "AVPlayer fallback (no analyzer)" : "Native"),
+            ("Stream format", useLegacy ? "–" : stream.formatInfo),
+            ("Audio analysed", "\(analyzer.framesSeen.formatted()) frames"),
+            ("Last audio error", lastError),
+            ("Score feed", watcher.feedName == "league" ? "League-wide (fallback)" : "Team"),
+            ("Last score update", updated ?? "never"),
+            ("Last score error", watcher.lastError),
+        ]
     }
 
-    @objc func copyDiagnostics() {
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(diagnosticsText(), forType: .string)
+    /// Leaves the AVPlayer fallback and tries the native engine again.
+    func retryMainEngine() {
+        useLegacy = false
+        engineStrikes = 0
+        if wantsPlay { start() }
     }
 
     // MARK: Playback
@@ -285,7 +316,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         setPlaying(true)
         setStatus("Connecting")
         stopAll()
-        analyzer.framesSeen = 0
+        analyzer.reset(frameCount: true)
         startSpectrumTimer()
         if useLegacy {
             startLegacy()
@@ -411,7 +442,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             }
         }
         endObs = NotificationCenter.default.addObserver(
-            forName: Notification.Name("AVPlayerItemFailedToPlayToEndTimeNotification"),
+            forName: .AVPlayerItemFailedToPlayToEndTime,
             object: item, queue: .main
         ) { [weak self] _ in self?.legacyFailed() }
 

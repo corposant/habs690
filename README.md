@@ -13,8 +13,7 @@ and no installer.
 
 - macOS 12 or later. It has only been built and run on one Mac, on macOS 27.
 - Apple's Command Line Tools, for the Swift compiler: `xcode-select --install`
-- A network connection. The build asks the NHL feed once as a check, and the
-  app needs the stream.
+- A network connection, for the stream and the scoreboard.
 
 **Build and install**
 
@@ -24,16 +23,9 @@ cd habs690
 ./build.sh
 ```
 
-`build.sh` does five things, in order:
-
-1. Compiles everything in `Sources/` into `build/Habs690`.
-2. Runs the self-test (see [Tests](#tests)).
-3. Runs the live feed check.
-4. Installs `Habs690.app` into `~/Applications`, replacing any earlier copy.
-5. Launches it. Playback starts straight away.
-
-If a test fails, the script says so and still installs; the tests cover the
-score display, not the audio.
+`build.sh` compiles everything in `Sources/`, installs `Habs690.app` into
+`~/Applications` (replacing any earlier copy) and launches it. Playback starts
+straight away. `./build.sh --no-install` only compiles, into `build/Habs690`.
 
 **Update:** `git pull`, then `./build.sh` again. It stops the running gadget,
 replaces the app and relaunches it.
@@ -56,19 +48,35 @@ defaults delete local.gadget.habs690
 | Speaker button | Opens a pop-up volume slider |
 | Small round button at the left of the display | Switches between the analyzer and the game clock |
 | Drag anywhere else | Moves the gadget |
-| Right-click | Play/Pause, Jump to Live, the view switch, a diagnostics line, Quit |
+| Right-click | Play/Pause, Jump to Live, the view switch, Settings, Quit |
 
-- The gadget floats above other windows and appears on every desktop.
+- By default the gadget floats above other windows and appears on every
+  desktop. Both can be turned off in Settings.
 - It has a Dock icon while running. Clicking it brings the gadget forward, or
   back from minimised.
-- While it is the active app, the menu bar has Play / Pause (⌘P), Jump to
-  Live (⌘L), the view switch (⌘G), Minimize (⌘M) and Quit (⌘Q).
+- While it is the active app, the menu bar has Settings (⌘,), Play / Pause
+  (⌘P), Jump to Live (⌘L), the view switch (⌘G), Minimize (⌘M), Hide (⌘H)
+  and Quit (⌘Q).
 - It remembers its position, volume and which view was showing.
 - **Pause:** a pause under a minute resumes where it left off, so you are that
   far behind live. A longer pause drops the connection and resumes at the
   live edge. "Jump to Live" catches up at any time.
 - The traffic lights are grey until you click or hover over the gadget, as
   with any inactive window.
+
+### Settings
+
+Open with ⌘, or from the right-click menu.
+
+- **Keep the gadget above other windows.** On by default.
+- **Show the gadget on every desktop.** On by default.
+- **Start playing when the gadget opens.** On by default. Off, it opens
+  paused.
+- **Diagnostics.** A live readout of the playback status, which audio engine
+  is running, the stream format, how much audio the analyzer has seen, the
+  last audio error, which score feed is in use, and when the score was last
+  fetched or why it failed. "Copy Diagnostics" puts it on the clipboard, and
+  "Retry Main Audio Engine" leaves the `AVPlayer` fallback without a relaunch.
 
 ### The game clock view
 
@@ -92,20 +100,20 @@ only Apple's frameworks (AppKit, AVFoundation, AudioToolbox, Accelerate).
 
 | File | What it holds |
 |---|---|
-| `main.swift` | Entry point. Handles the `--selftest` and `--livecheck` switches, otherwise starts the app. |
-| `Config.swift` | The two stream addresses. |
+| `main.swift` | Entry point. Starts the app, or with `--seticon` stamps the custom icon for `build.sh`. |
+| `Config.swift` | The station's name and stream addresses, the team, and the scoreboard addresses. |
 | `StreamEngine.swift` | The audio path: downloads the AAC stream, parses and decodes it, and plays it through `AVAudioEngine`. Handles buffering, underruns, stalls and reconnects. |
 | `SpectrumAnalyzer.swift` | Turns the audio being played into 20 band levels with an FFT, scaled automatically to the stream's loudness. |
 | `Game.swift` | The score logic: reading the NHL feed, choosing which game to show, the wording for each game state, refresh timing, stale-data marking and the feed fallback rules. |
 | `Interface.swift` | Drawing: the window body, the round buttons and the display in both views. |
-| `AppDelegate.swift` | Window setup, the controls, playback state, and the `AVPlayer` fallback. |
-| `SelfTest.swift` | The checks that `build.sh` runs. |
+| `AppDelegate.swift` | Window setup, menus, the controls, playback state, diagnostics and the `AVPlayer` fallback. |
+| `Settings.swift` | The saved settings and the Settings window. |
 
 Outside `Sources/`:
 
 | File | What it holds |
 |---|---|
-| `build.sh` | Build, test, install, launch. |
+| `build.sh` | Build, install, launch. |
 | `Info.plist` | The app's name, identifier and settings (plain-http streams allowed). |
 | `Resources/AppIcon.icns` | The app icon, as installed. |
 | `Resources/AppIcon.png` | The same icon as a 1024-pixel PNG, kept as the editable source. |
@@ -119,7 +127,7 @@ Outside `Sources/`:
   `AVPlayer`. You then get audio with a flat analyzer, and the status reads
   "Live · basic".
 - **Score.** Read from the NHL's public scoreboard feed, which needs no key.
-  The Canadiens-only feed is the normal source. After two bad answers in a
+  The team's own feed is the normal source. After two bad answers in a
   row it uses the league-wide feed for 15 minutes, then goes back. Being
   offline never switches feeds.
 - **Refresh timing.** With the game view showing: every 10 seconds during a
@@ -138,41 +146,15 @@ Outside `Sources/`:
 The app allows plain-http connections because the station's redirect can
 point at an unencrypted stream server.
 
-## Tests
-
-```
-./build.sh --no-install     # compile and run both checks, without installing
-build/Habs690 --selftest    # the self-test on its own
-build/Habs690 --livecheck   # the live feed check on its own
-```
-
-- **Self-test:** 59 checks of the score logic against built-in sample data
-  shaped like the real feed. It covers the wording for every game state
-  (live, intermission, overtime, shootout, final, pregame, postponed), which
-  game is shown across a day rollover, refresh timing, stale-data marking and
-  the feed fallback. It uses a fixed clock and time zone, so the result does
-  not depend on your Mac or on whether a game is on. It prints PASS or FAIL
-  per check and exits non-zero on any failure.
-- **Live feed check:** asks both real NHL feeds once and prints the two lines
-  the display would show right now. It fails if a feed does not answer or
-  answers with something the gadget cannot read.
-
-**Not covered by any test:** the audio path, the analyzer and the look. Those
-are checked by running the gadget.
-
-To add a check, add a line to `SelfTest.run()` in `Sources/SelfTest.swift`;
-the `game(...)` and `feed(...)` helpers there build sample feed data.
-
 ## Troubleshooting
 
-- **Diagnostics line.** Right-click the gadget; the long line in the menu
-  reports which audio engine is running, the decoded format, how much audio
-  the analyzer has seen, the last audio error, and the score feed's state.
-  Click it to copy it.
+- **Diagnostics.** Open Settings (⌘,). The Diagnostics section updates every
+  second; "Copy Diagnostics" copies it for a bug report.
 - **No sound, status stuck on Connecting or Reconnecting.** The stream is not
-  reachable or not decodable. The diagnostics line gives the reason.
+  reachable or not decodable. "Last audio error" in Diagnostics gives the
+  reason.
 - **Sound but flat analyzer, status "Live · basic".** The gadget is on the
-  `AVPlayer` fallback. Quit and relaunch to try the main engine again.
+  `AVPlayer` fallback. Click "Retry Main Audio Engine" in Settings.
 - **"Score unavailable · retrying".** The first score fetch failed. It
   retries every 15 seconds.
 - **`swiftc` not found.** Install the Command Line Tools:
@@ -183,12 +165,11 @@ the `game(...)` and `feed(...)` helpers there build sample feed data.
 - The stream address and the scoreboard feed are unofficial entry points.
   Either can change or disappear without notice, and the gadget breaks if
   they do.
-- The intermission, overtime and shootout wording is tested against sample
-  data, and has not yet been watched against a real game in those states.
+- The intermission, overtime and shootout wording has not yet been watched
+  against a real game in those states.
 - The build is signed ad hoc for the Mac it is built on. Copying the built
   app to another Mac is not supported; build it there instead.
-- The station and team are fixed in the code (`Config.swift` for the stream,
-  `MTL` in `Game.swift` for the team).
+- The station and team are fixed in the code, in `Config.swift`.
 - There is no licence file yet.
 
 ## Not affiliated

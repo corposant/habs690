@@ -1,9 +1,23 @@
 import Foundation
 
-// MARK: - Canadiens game clock and score (NHL public scoreboard)
+// MARK: - Game clock and score (NHL public scoreboard)
 //
-// Everything in this section is plain logic with the clock and time zone
-// passed in, so the self-test (run with --selftest) can exercise it.
+// Everything up to GameWatcher is plain logic with the clock and time zone
+// passed in; GameWatcher does the fetching.
+
+private let posix = Locale(identifier: "en_US_POSIX")
+private let timeFormatter: DateFormatter = {
+    let f = DateFormatter()
+    f.locale = posix
+    f.dateFormat = "h:mm a"
+    return f
+}()
+private let dayTimeFormatter: DateFormatter = {
+    let f = DateFormatter()
+    f.locale = posix
+    f.dateFormat = "EEE MMM d · h:mm a"
+    return f
+}()
 
 struct GameInfo: Equatable {
     var id = 0
@@ -66,15 +80,12 @@ struct GameInfo: Equatable {
 
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = timeZone
-        let f = DateFormatter()
-        f.locale = Locale(identifier: "en_US_POSIX")
-        f.timeZone = timeZone
         if calendar.isDate(start, inSameDayAs: now) {
-            f.dateFormat = "h:mm a"
-            return (state == "PRE" ? "Pregame · " : "Today · ") + f.string(from: start)
+            timeFormatter.timeZone = timeZone
+            return (state == "PRE" ? "Pregame · " : "Today · ") + timeFormatter.string(from: start)
         }
-        f.dateFormat = "EEE MMM d · h:mm a"
-        return f.string(from: start)
+        dayTimeFormatter.timeZone = timeZone
+        return dayTimeFormatter.string(from: start)
     }
 
     /// How far through regulation the game is, 0...1.
@@ -111,7 +122,7 @@ enum GameSelector {
                 let home = g["homeTeam"] as? [String: Any] ?? [:]
                 let a = away["abbrev"] as? String ?? ""
                 let h = home["abbrev"] as? String ?? ""
-                guard a == "MTL" || h == "MTL" else { continue }
+                guard a == team || h == team else { continue }
 
                 var info = GameInfo()
                 info.id = g["id"] as? Int ?? 0
@@ -168,7 +179,7 @@ enum GameSelector {
     }
 }
 
-/// Which feed to ask. The Canadiens-only feed is the normal one; the
+/// Which feed to ask. The team's own feed is the normal one; the
 /// league-wide feed is a temporary stand-in when the team feed misbehaves.
 struct FeedPolicy {
     enum Outcome { case ok, networkError, badResponse }
@@ -212,7 +223,7 @@ enum PollPolicy {
 }
 
 struct GameDisplay: Equatable {
-    var line1 = "Canadiens"
+    var line1 = teamName
     var line2 = ""
     var progress = 0.0
 
@@ -245,11 +256,8 @@ struct GameDisplay: Equatable {
         d.line2 = g.detailLine(now: now, timeZone: timeZone)
         d.progress = g.progress
         if let last = lastSuccess, isStale(game: g, lastSuccess: last, now: now) {
-            let f = DateFormatter()
-            f.locale = Locale(identifier: "en_US_POSIX")
-            f.timeZone = timeZone
-            f.dateFormat = "h:mm a"
-            d.line2 += " · as of " + f.string(from: last)
+            timeFormatter.timeZone = timeZone
+            d.line2 += " · as of " + timeFormatter.string(from: last)
         }
         return d
     }
@@ -266,15 +274,12 @@ final class GameWatcher {
     private var policy = FeedPolicy()
     private var inFlight = false
 
-    static let teamURL = URL(string: "https://api-web.nhle.com/v1/scoreboard/MTL/now")!
-    static let leagueURL = URL(string: "https://api-web.nhle.com/v1/scoreboard/now")!
-
     func refresh() {
         guard !inFlight else { return }
         inFlight = true
         let league = policy.useLeague(now: Date())
         feedName = league ? "league" : "team"
-        var request = URLRequest(url: league ? GameWatcher.leagueURL : GameWatcher.teamURL)
+        var request = URLRequest(url: league ? leagueFeed : teamFeed)
         request.timeoutInterval = 10
         request.cachePolicy = .reloadIgnoringLocalCacheData
 
