@@ -148,7 +148,7 @@ final class StreamEngine: NSObject, URLSessionDataDelegate {
         t.resume()
 
         let tm = DispatchSource.makeTimerSource(queue: queue)
-        tm.schedule(deadline: .now() + 0.5, repeating: 0.5)
+        tm.schedule(deadline: .now() + 0.5, repeating: 0.5, leeway: .milliseconds(100))
         tm.setEventHandler { [weak self] in self?.housekeeping() }
         tm.resume()
         timer = tm
