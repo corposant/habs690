@@ -122,8 +122,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         watcher.refresh()
         pollCountdown = 60
         let gt = Timer(timeInterval: 1, repeats: true) { [weak self] _ in self?.gameTick() }
+        gt.tolerance = 0.1   // lets macOS batch this wakeup with others
         RunLoop.main.add(gt, forMode: .common)
         gameTimer = gt
+
+        // Stop animating the bars while nobody can see them (minimised, hidden,
+        // covered, or on another desktop), and start again when they show.
+        NotificationCenter.default.addObserver(forName: NSWindow.didChangeOcclusionStateNotification,
+                                               object: window, queue: .main) { [weak self] _ in
+            guard let self = self, self.wantsPlay else { return }
+            self.startSpectrumTimer()
+        }
 
         if Prefs.playAtLaunch {
             start()
@@ -241,6 +250,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             watcher.refresh()
             pollCountdown = 10
         }
+        if wantsPlay { startSpectrumTimer() }   // the bars only animate in the analyzer
         updateGameDisplay()
     }
 
@@ -404,8 +414,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
+    /// Are the analyzer bars on screen? The 30 fps timer runs only while they are.
+    var barsVisible: Bool { lcd.mode == .analyzer && window.occlusionState.contains(.visible) }
+
+    /// Starts (or restarts) the bar animation, or stops it if the bars can't be seen.
     func startSpectrumTimer() {
         spectrumTimer?.invalidate()
+        spectrumTimer = nil
+        guard barsVisible else { return }
         let t = Timer(timeInterval: 1.0 / 30.0, repeats: true) { [weak self] _ in
             guard let self = self else { return }
             self.lcd.push(self.analyzer.snapshot())

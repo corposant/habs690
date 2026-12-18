@@ -88,6 +88,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         refresh()
         if timer == nil {
             let t = Timer(timeInterval: 1, repeats: true) { [weak self] _ in self?.refresh() }
+            t.tolerance = 0.1
             RunLoop.main.add(t, forMode: .common)
             timer = t
         }

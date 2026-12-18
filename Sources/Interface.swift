@@ -68,11 +68,20 @@ final class ToggleDot: NSView {
     }
 }
 
+/// A transparent layer over the display that holds only the analyzer bars, so
+/// the 30 fps updates repaint the bars and leave the paper and text cached.
+private final class BarsView: NSView {
+    var drawer: (() -> Void)?
+    override var isOpaque: Bool { false }
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }   // clicks go to the display
+    override func draw(_ dirtyRect: NSRect) { drawer?() }
+}
+
 /// The paper-and-ink display: spectrum analyzer or game clock.
 final class LCDView: NSView {
     enum Mode: Int { case analyzer = 0, game = 1 }
 
-    var mode: Mode = .analyzer { didSet { needsDisplay = true } }
+    var mode: Mode = .analyzer { didSet { needsDisplay = true; bars.needsDisplay = true } }
     var status = "" { didSet { needsDisplay = true } }
     var display = GameDisplay() { didSet { if display != oldValue { needsDisplay = true } } }
     var onToggle: (() -> Void)?
@@ -80,6 +89,12 @@ final class LCDView: NSView {
     private var levels = [Float](repeating: 0, count: SpectrumAnalyzer.bandCount)
     private var peaks = [Float](repeating: 0, count: SpectrumAnalyzer.bandCount)
     private let toggle = ToggleDot(frame: .zero)
+    private let bars = BarsView(frame: .zero)
+    // Made once: creating a colour per segment per frame was a quarter of the drawing time.
+    private static let segmentLit = lcdInk.withAlphaComponent(0.88).cgColor
+    private static let segmentUnlit = lcdInk.withAlphaComponent(0.08).cgColor
+    private var litRects: [CGRect] = []
+    private var unlitRects: [CGRect] = []
 
     override var mouseDownCanMoveWindow: Bool { true }
 
@@ -88,6 +103,10 @@ final class LCDView: NSView {
         toggle.frame = NSRect(x: 4, y: (frame.height - 22) / 2, width: 22, height: 22)
         toggle.toolTip = "Switch between the analyzer and the game clock"
         toggle.onClick = { [weak self] in self?.onToggle?() }
+        bars.frame = bounds
+        bars.autoresizingMask = [.width, .height]
+        bars.drawer = { [unowned self] in if self.mode == .analyzer { self.drawBars() } }
+        addSubview(bars)   // under the toggle dot, which is added next
         addSubview(toggle)
     }
 
@@ -104,13 +123,13 @@ final class LCDView: NSView {
             }
             peaks[i] = max(levels[i], peaks[i] - 0.012)
         }
-        if mode == .analyzer { needsDisplay = true }
+        if mode == .analyzer { bars.needsDisplay = true }
     }
 
     func clearBars() {
         levels = [Float](repeating: 0, count: levels.count)
         peaks = levels
-        needsDisplay = true
+        bars.needsDisplay = true
     }
 
     private func text(_ s: String, size: CGFloat, weight: NSFont.Weight, alpha: CGFloat,
@@ -160,8 +179,14 @@ final class LCDView: NSView {
         let live = status == "Live"
         text((live ? "● " : "") + status.uppercased(), size: 8, weight: .semibold, alpha: 0.7,
              in: NSRect(x: cx + cw * 0.5, y: H - 17, width: cw * 0.5, height: 11), align: .right, kern: 0.7)
+    }
 
-        // Segmented ink columns; unlit segments stay faintly visible, like LCD ghosting.
+    /// Segmented ink columns; unlit segments stay faintly visible, like LCD
+    /// ghosting. Drawn into `bars`, in two fills, one per colour.
+    private func drawBars() {
+        guard let ctx = NSGraphicsContext.current?.cgContext else { return }
+        let cx: CGFloat = 30
+        let cw = bounds.width - cx - 12
         let n = levels.count
         let gap: CGFloat = 3
         let w = (cw - gap * CGFloat(n - 1)) / CGFloat(n)
@@ -170,16 +195,22 @@ final class LCDView: NSView {
         let segH: CGFloat = 1.25
         let baseY: CGFloat = 7
 
+        litRects.removeAll(keepingCapacity: true)
+        unlitRects.removeAll(keepingCapacity: true)
         for i in 0..<n {
             let x = cx + CGFloat(i) * (w + gap)
             let lit = Int((levels[i] * Float(segments)).rounded())
             let peak = min(segments - 1, Int(peaks[i] * Float(segments)))
             for s in 0..<segments {
                 let on = s < lit || (s == peak && peaks[i] > 0.04)
-                lcdInk.withAlphaComponent(on ? 0.88 : 0.08).setFill()
-                NSRect(x: x, y: baseY + CGFloat(s) * pitch, width: w, height: segH).fill()
+                let r = CGRect(x: x, y: baseY + CGFloat(s) * pitch, width: w, height: segH)
+                if on { litRects.append(r) } else { unlitRects.append(r) }
             }
         }
+        ctx.setFillColor(LCDView.segmentUnlit)
+        ctx.fill(unlitRects)
+        ctx.setFillColor(LCDView.segmentLit)
+        ctx.fill(litRects)
     }
 
     private func drawGame(cx: CGFloat, cw: CGFloat, H: CGFloat) {
