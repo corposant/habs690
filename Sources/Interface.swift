@@ -214,14 +214,18 @@ final class LCDView: NSView {
     }
 
     private func drawGame(cx: CGFloat, cw: CGFloat, H: CGFloat) {
-        let line1 = NSRect(x: cx, y: H - 20, width: cw, height: 15)
+        // With no bottom row, the two lines drop to sit in the middle.
+        let drop: CGFloat = display.twoLines ? 7 : 0
+        let line1 = NSRect(x: cx, y: H - 20 - drop, width: cw, height: 15)
         text(display.line1, size: 12, weight: .semibold, alpha: 0.95, in: line1, align: .center)
         if !display.powerPlay.isEmpty { drawPowerPlayTag(beside: line1) }
         text(display.line2, size: 9.5, weight: .medium, alpha: 0.75,
-             in: NSRect(x: cx, y: H - 33, width: cw, height: 12), align: .center)
+             in: NSRect(x: cx, y: H - 33 - drop, width: cw, height: 12), align: .center)
 
         // The bottom row: shootout marks, a line of text, or the progress bar.
-        if display.inShootout {
+        if display.twoLines {
+            return
+        } else if display.inShootout {
             drawShootout(cx: cx, cw: cw)
         } else if !display.footer.isEmpty {
             text(display.footer, size: 9, weight: .medium, alpha: 0.75,

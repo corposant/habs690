@@ -332,9 +332,12 @@ struct GameDisplay: Equatable {
     var line1 = teamName
     var line2 = ""
     var progress = 0.0
-    /// Text shown in place of the progress bar: team records before a game,
-    /// the series around a playoff game. Empty means draw the bar.
+    /// Text shown in place of the progress bar: the series around a playoff
+    /// game. Empty means draw the bar, unless there is no bottom row.
     var footer = ""
+    /// Before a game there is nothing for the bar to show, so the display is
+    /// just the two lines (records sit on the top line beside the teams).
+    var twoLines = false
     /// In a shootout the attempts are drawn in place of the progress bar.
     var inShootout = false
     var shootout: [ShootoutAttempt] = []
@@ -366,6 +369,8 @@ struct GameDisplay: Equatable {
         }
         if g.isLive || g.isFinal {
             d.line1 = "\(g.away)  \(g.awayScore) – \(g.homeScore)  \(g.home)"
+        } else if !g.isCalledOff, !g.awayRecord.isEmpty, !g.homeRecord.isEmpty {
+            d.line1 = "\(g.away) \(g.awayRecord) @ \(g.home) \(g.homeRecord)"
         } else {
             d.line1 = "\(g.away) @ \(g.home)"
         }
@@ -379,8 +384,8 @@ struct GameDisplay: Equatable {
             d.shootout = g.shootout
         } else if !g.isLive, let series = g.series {
             d.footer = series.summary
-        } else if g.isUpcoming, !g.isCalledOff, !g.awayRecord.isEmpty, !g.homeRecord.isEmpty {
-            d.footer = "\(g.away) \(g.awayRecord) · \(g.home) \(g.homeRecord)"
+        } else if g.isUpcoming {
+            d.twoLines = true
         }
         if let last = lastSuccess, isStale(game: g, lastSuccess: last, now: now) {
             timeFormatter.timeZone = timeZone
