@@ -84,6 +84,8 @@ struct GameInfo: Equatable {
     var homeRecord = ""
     var series: Series?
     var shootout: [ShootoutAttempt] = []
+    /// The team on a power play, or "" at even strength (4 on 4 included).
+    var powerPlay = ""
 
     var isLive: Bool { state == "LIVE" || state == "CRIT" }
     var isFinal: Bool { state == "FINAL" || state == "OFF" }
@@ -208,6 +210,7 @@ enum GameSelector {
                     info.intermission = clock["inIntermission"] as? Bool ?? false
                 }
                 if let s = g["startTimeUTC"] as? String { info.start = iso.date(from: s) }
+                info.powerPlay = powerPlayTeam(g["situation"] as? [String: Any])
                 if let s = g["seriesStatus"] as? [String: Any] {
                     info.series = Series(round: s["seriesAbbrev"] as? String ?? "",
                                          gameNumber: s["gameNumberOfSeries"] as? Int ?? 0,
@@ -221,6 +224,28 @@ enum GameSelector {
             }
         }
         return all
+    }
+
+    /// Which team has the man advantage. The feed sends `situation` only
+    /// while the strength isn't the usual five on five, and marks the team
+    /// on the power play with "PP". Without that mark, the skater counts in
+    /// situationCode (away goalie, away skaters, home skaters, home goalie)
+    /// decide, but only with both goalies in, so an empty net isn't taken
+    /// for a power play.
+    static func powerPlayTeam(_ situation: [String: Any]?) -> String {
+        guard let situation = situation else { return "" }
+        let away = situation["awayTeam"] as? [String: Any] ?? [:]
+        let home = situation["homeTeam"] as? [String: Any] ?? [:]
+        func marked(_ side: [String: Any]) -> Bool {
+            (side["situationDescriptions"] as? [String] ?? []).contains("PP")
+        }
+        let awayPP = marked(away), homePP = marked(home)
+        if awayPP != homePP { return (awayPP ? away : home)["abbrev"] as? String ?? "" }
+        if awayPP { return "" }
+
+        let digits = (situation["situationCode"] as? String ?? "").compactMap { $0.wholeNumberValue }
+        guard digits.count == 4, digits[0] == 1, digits[3] == 1, digits[1] != digits[2] else { return "" }
+        return (digits[1] > digits[2] ? away : home)["abbrev"] as? String ?? ""
     }
 
     /// Reads the shootout attempts, in order, out of a game's "landing" data.
@@ -315,6 +340,8 @@ struct GameDisplay: Equatable {
     var shootout: [ShootoutAttempt] = []
     var away = ""
     var home = ""
+    /// The team on a power play, tagged "PP" beside its name; "" for none.
+    var powerPlay = ""
 
     /// Is what we hold too old to present as current?
     static func isStale(game: GameInfo?, lastSuccess: Date?, now: Date) -> Bool {
@@ -346,6 +373,7 @@ struct GameDisplay: Equatable {
         d.progress = g.progress
         d.away = g.away
         d.home = g.home
+        if g.isLive, !g.inShootout { d.powerPlay = g.powerPlay }
         if g.inShootout {
             d.inShootout = true
             d.shootout = g.shootout
