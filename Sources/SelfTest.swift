@@ -109,7 +109,19 @@ enum SelfTest {
         d = display(game(2026020500, "ANA", "MTL", start: "2026-12-11T00:00:00Z", state: "LIVE",
                          score: (3, 3), period: (3, "REG"), clock: (60, true, true)),
                     club: "MTL", now: "2026-12-11T02:35:00Z")
-        check("End of regulation: line", d.line2, "End of 3rd · 1:00")
+        check("End of regulation: line", d.line2, "End of 3rd · Resumes 1m")
+
+        // Mid-intermission, 10:01 left: minutes round up (constructed).
+        d = display(game(2026020500, "ANA", "MTL", start: "2026-12-11T00:00:00Z", state: "LIVE",
+                         score: (1, 0), period: (2, "REG"), clock: (601, true, true)),
+                    club: "MTL", now: "2026-12-11T01:30:00Z")
+        check("Intermission: line", d.line2, "End of 2nd · Resumes 11m")
+
+        // Intermission clock run out, play not yet started (constructed).
+        d = display(game(2026020500, "ANA", "MTL", start: "2026-12-11T00:00:00Z", state: "LIVE",
+                         score: (1, 0), period: (2, "REG"), clock: (0, false, true)),
+                    club: "MTL", now: "2026-12-11T01:40:00Z")
+        check("Intermission over: line", d.line2, "End of 2nd · Resuming")
 
         // PIT 2 @ TBL 1, Dec 12 2026, shootout. TBL shot first; Crosby won it.
         let pitTbl = landing([("TBL", "save"), ("PIT", "save"), ("TBL", "save"), ("PIT", "goal"), ("TBL", "save")])
