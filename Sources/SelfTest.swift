@@ -232,6 +232,7 @@ enum SelfTest {
         check("Game day: matchup with records", d.line1, "24-7-4 EDM @ MTL 16-12-6")
         check("Game day: local start time", d.line2.hasPrefix("Today · 7:30 PM"))
         check("Game day: time zone shown", d.line2.count > "Today · 7:30 PM".count)
+        check("Game day: records kept for styling", d.awayRecord == "24-7-4" && d.homeRecord == "16-12-6")
         check("Game day: no third line", d.twoLines && d.footer.isEmpty)
 
         // FLA 0 @ PHI 2, Dec 14, as the feed showed it during the second period.

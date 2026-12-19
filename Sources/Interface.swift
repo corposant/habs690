@@ -217,7 +217,11 @@ final class LCDView: NSView {
         // With no bottom row, the two lines drop to sit in the middle.
         let drop: CGFloat = display.twoLines ? 7 : 0
         let line1 = NSRect(x: cx, y: H - 20 - drop, width: cw, height: 15)
-        text(display.line1, size: 12, weight: .semibold, alpha: 0.95, in: line1, align: .center)
+        if display.awayRecord.isEmpty {
+            text(display.line1, size: 12, weight: .semibold, alpha: 0.95, in: line1, align: .center)
+        } else {
+            drawMatchupWithRecords(in: line1)
+        }
         if !display.powerPlay.isEmpty { drawPowerPlayTag(beside: line1) }
         text(display.line2, size: 9.5, weight: .medium, alpha: 0.75,
              in: NSRect(x: cx, y: H - 33 - drop, width: cw, height: 12), align: .center)
@@ -233,6 +237,27 @@ final class LCDView: NSView {
         } else {
             drawProgress(cx: cx, cw: cw)
         }
+    }
+
+    /// "17-12-7 MTL @ MIN 24-7-6": teams bold, the records smaller and regular.
+    private func drawMatchupWithRecords(in rect: NSRect) {
+        let p = NSMutableParagraphStyle()
+        p.alignment = .center
+        p.lineBreakMode = .byTruncatingTail
+        let s = NSMutableAttributedString(string: display.line1, attributes: [
+            .font: NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .semibold),
+            .foregroundColor: lcdInk.withAlphaComponent(0.95),
+            .paragraphStyle: p,
+        ])
+        let record: [NSAttributedString.Key: Any] = [
+            .font: NSFont.monospacedDigitSystemFont(ofSize: 10, weight: .regular),
+            .foregroundColor: lcdInk.withAlphaComponent(0.8),
+        ]
+        let whole = display.line1 as NSString
+        let away = (display.awayRecord as NSString).length, home = (display.homeRecord as NSString).length
+        s.addAttributes(record, range: NSRange(location: 0, length: away))
+        s.addAttributes(record, range: NSRange(location: whole.length - home, length: home))
+        s.draw(in: rect)
     }
 
     /// A small outlined "PP" tag, like the iTunes Store's HD and CLEAN tags,

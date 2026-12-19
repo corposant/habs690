@@ -338,6 +338,9 @@ struct GameDisplay: Equatable {
     /// Before a game there is nothing for the bar to show, so the display is
     /// just the two lines (records sit on the top line beside the teams).
     var twoLines = false
+    /// Records at the start and end of line1, drawn smaller and not bold.
+    var awayRecord = ""
+    var homeRecord = ""
     /// In a shootout the attempts are drawn in place of the progress bar.
     var inShootout = false
     var shootout: [ShootoutAttempt] = []
@@ -371,6 +374,8 @@ struct GameDisplay: Equatable {
             d.line1 = "\(g.away)  \(g.awayScore) – \(g.homeScore)  \(g.home)"
         } else if !g.isCalledOff, !g.awayRecord.isEmpty, !g.homeRecord.isEmpty {
             d.line1 = "\(g.awayRecord) \(g.away) @ \(g.home) \(g.homeRecord)"
+            d.awayRecord = g.awayRecord
+            d.homeRecord = g.homeRecord
         } else {
             d.line1 = "\(g.away) @ \(g.home)"
         }
