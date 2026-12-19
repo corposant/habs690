@@ -370,7 +370,7 @@ struct GameDisplay: Equatable {
         if g.isLive || g.isFinal {
             d.line1 = "\(g.away)  \(g.awayScore) – \(g.homeScore)  \(g.home)"
         } else if !g.isCalledOff, !g.awayRecord.isEmpty, !g.homeRecord.isEmpty {
-            d.line1 = "\(g.away) \(g.awayRecord) @ \(g.home) \(g.homeRecord)"
+            d.line1 = "\(g.awayRecord) \(g.away) @ \(g.home) \(g.homeRecord)"
         } else {
             d.line1 = "\(g.away) @ \(g.home)"
         }

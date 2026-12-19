@@ -229,7 +229,7 @@ enum SelfTest {
         check("Next game day, 5:00 AM: that day's game", shown(after, at: "2026-12-18T10:00:00Z"), "2026020559")
 
         d = display(edm, club: "MTL", now: "2026-12-14T10:00:00Z")
-        check("Game day: matchup with records", d.line1, "EDM 24-7-4 @ MTL 16-12-6")
+        check("Game day: matchup with records", d.line1, "24-7-4 EDM @ MTL 16-12-6")
         check("Game day: local start time", d.line2.hasPrefix("Today · 7:30 PM"))
         check("Game day: time zone shown", d.line2.count > "Today · 7:30 PM".count)
         check("Game day: no third line", d.twoLines && d.footer.isEmpty)
