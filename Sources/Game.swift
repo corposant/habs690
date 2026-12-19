@@ -111,6 +111,12 @@ struct GameInfo: Equatable {
         return "\(s / 60):" + (seconds < 10 ? "0" : "") + "\(seconds)"
     }
 
+    /// The intermission countdown, in whole minutes rounded up, so it can't
+    /// be mistaken for the game clock.
+    var resumesText: String {
+        "\((max(0, secondsRemaining) + 59) / 60)m"
+    }
+
     /// The line under the score, in the spot iTunes used for "Elapsed Time".
     func detailLine(now: Date, timeZone: TimeZone) -> String {
         if isLive {
@@ -119,13 +125,15 @@ struct GameInfo: Equatable {
             // period name to leave room.
             var line: String
             if intermission {
-                line = "End of \(periodName)"
-            } else if periodType == "REG" && series == nil {
-                line = "\(periodName) Period"
+                // Written out, not as a clock. A playoff line drops "Resumes
+                // in" to leave room for the series.
+                line = "End of \(periodName) · "
+                if secondsRemaining <= 0 { line += "Resuming" }
+                else { line += (series == nil ? "Resumes in " : "") + resumesText }
             } else {
-                line = periodName
+                line = periodType == "REG" && series == nil ? "\(periodName) Period" : periodName
+                line += " · \(clockText)"
             }
-            line += " · \(clockText)"
             if let series = series { line += " · Gm \(series.gameNumber) · \(series.status)" }
             return line
         }
