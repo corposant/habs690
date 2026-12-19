@@ -101,7 +101,7 @@ The gadget's day runs from 5 AM to 5 AM in your local time.
 | Game day, from 5 AM | `CAR @ MTL` | `Today · 7:00 PM EST` | Both teams' records |
 | About 30 minutes before the start | `CAR @ MTL` | `Pregame · 7:00 PM EST` | Both teams' records |
 | During the game | `CAR  2 – 1  MTL` | `2nd Period · 12:34` | Progress bar |
-| Intermission | The score | `End of 2nd · 15:20` | Progress bar |
+| Intermission | The score | `End of 2nd · Resumes 11m` | Progress bar |
 | Overtime | The score | `Overtime · 3:10` | Full progress bar |
 | Shootout | The score | `Shootout` | One mark per shot |
 | After the game, until 5 AM | The final score | `Final`, `Final · Overtime` or `Final · Shootout` | Full progress bar, or the shootout marks |
@@ -111,6 +111,10 @@ The gadget's day runs from 5 AM to 5 AM in your local time.
 - **Start times** are in your Mac's time zone, with its abbreviation.
 - **Progress bar:** its diamond tracks how far through regulation the game
   is. The marks on the bar are the intermissions.
+- **Power play:** a small outlined `PP` tag sits just outside the name of
+  the team with the man advantage, for as long as the NHL feed reports it
+  (through an intermission too). Nothing shows at even strength, 4 on 4, or
+  when a goalie is pulled for an extra attacker.
 - **Shootout marks:** away team on the left, home on the right. A filled
   circle is a goal, a cross is a miss, an empty circle is a shot still to
   come. Past seven rounds, the latest seven are shown.
@@ -188,7 +192,7 @@ point at an unencrypted stream server.
 ```
 
 Builds, then checks the game clock against real past games: overtime and
-shootout results, multi-overtime playoff games with their series, and which
+shootout results, multi-overtime playoff games with their series, power plays, and which
 game shows at each point of a week of the Canadiens' schedule. It prints PASS
 or FAIL per check. It does not install anything and does not touch the
 audio.

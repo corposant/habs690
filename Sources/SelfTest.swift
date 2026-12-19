@@ -34,6 +34,7 @@ enum SelfTest {
     private static func game(_ id: Int, _ away: String, _ home: String, start: String, state: String,
                              score: (Int, Int)? = nil, period: (Int, String)? = nil,
                              clock: (seconds: Int, running: Bool, intermission: Bool)? = nil,
+                             situation: [String: Any]? = nil,
                              records: (String, String)? = nil,
                              series: (round: String, game: Int, top: String, topWins: Int,
                                       bottom: String, bottomWins: Int)? = nil) -> [String: Any] {
@@ -51,6 +52,7 @@ enum SelfTest {
             g["clock"] = ["secondsRemaining": clock.seconds, "running": clock.running,
                           "inIntermission": clock.intermission] as [String: Any]
         }
+        if let situation = situation { g["situation"] = situation }
         if let s = series {
             g["seriesStatus"] = ["round": 1, "seriesAbbrev": s.round, "neededToWin": 4,
                                  "gameNumberOfSeries": s.game,
@@ -238,6 +240,33 @@ enum SelfTest {
                     club: "PHI", now: "2026-12-15T01:00:00Z")
         check("Live: score", d.line1, "FLA  0 – 2  PHI")
         check("Live: line", d.line2, "2nd Period · 12:33")
+
+        // MARK: Power plays (MTL @ BUF, Dec 18 2026, as the feed showed them)
+
+        func situation(_ code: String, pp: String? = nil) -> [String: Any] {
+            let digits = code.compactMap { $0.wholeNumberValue }
+            var away: [String: Any] = ["abbrev": "MTL", "strength": digits[1]]
+            var home: [String: Any] = ["abbrev": "BUF", "strength": digits[2]]
+            if pp == "MTL" { away["situationDescriptions"] = ["PP"] }
+            if pp == "BUF" { home["situationDescriptions"] = ["PP"] }
+            return ["awayTeam": away, "homeTeam": home, "situationCode": code, "secondsRemaining": 47]
+        }
+        func atBuffalo(_ situation: [String: Any]?, state: String = "LIVE", intermission: Bool = false) -> GameDisplay {
+            display(game(2026020559, "MTL", "BUF", start: "2026-12-19T00:30:00Z", state: state,
+                         score: (2, 1), period: (3, "REG"), clock: (871, !intermission, intermission),
+                         situation: situation), club: "MTL", now: "2026-12-19T02:40:00Z")
+        }
+        check("Five on five: no tag", atBuffalo(nil).powerPlay, "")
+        check("4 on 4: no tag", atBuffalo(situation("1441")).powerPlay, "")
+        check("Canadiens power play: tag on MTL", atBuffalo(situation("1541", pp: "MTL")).powerPlay, "MTL")
+        // Constructed from the same game.
+        check("Sabres power play: tag on BUF", atBuffalo(situation("1451", pp: "BUF")).powerPlay, "BUF")
+        check("Power play, no PP mark: skaters decide", atBuffalo(situation("1351")).powerPlay, "BUF")
+        check("Empty net is not a power play", atBuffalo(situation("0651")).powerPlay, "")
+        check("Power play into intermission: tag stays",
+              atBuffalo(situation("1541", pp: "MTL"), intermission: true).powerPlay, "MTL")
+        check("Final: no tag", atBuffalo(situation("1541", pp: "MTL"), state: "OFF").powerPlay, "")
+        check("Power play: score line unchanged", atBuffalo(situation("1541", pp: "MTL")).line1, "MTL  2 – 1  BUF")
 
         print("\n\(count - failures) of \(count) checks passed.")
         return failures == 0 ? 0 : 1

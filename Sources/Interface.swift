@@ -214,8 +214,9 @@ final class LCDView: NSView {
     }
 
     private func drawGame(cx: CGFloat, cw: CGFloat, H: CGFloat) {
-        text(display.line1, size: 12, weight: .semibold, alpha: 0.95,
-             in: NSRect(x: cx, y: H - 20, width: cw, height: 15), align: .center)
+        let line1 = NSRect(x: cx, y: H - 20, width: cw, height: 15)
+        text(display.line1, size: 12, weight: .semibold, alpha: 0.95, in: line1, align: .center)
+        if !display.powerPlay.isEmpty { drawPowerPlayTag(beside: line1) }
         text(display.line2, size: 9.5, weight: .medium, alpha: 0.75,
              in: NSRect(x: cx, y: H - 33, width: cw, height: 12), align: .center)
 
@@ -228,6 +229,32 @@ final class LCDView: NSView {
         } else {
             drawProgress(cx: cx, cw: cw)
         }
+    }
+
+    /// A small outlined "PP" tag, like the iTunes Store's HD and CLEAN tags,
+    /// just outside the name of the team on the power play.
+    private func drawPowerPlayTag(beside line: NSRect) {
+        let scoreFont = NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .semibold)
+        let scoreWidth = (display.line1 as NSString).size(withAttributes: [.font: scoreFont]).width
+        let label = NSAttributedString(string: "PP", attributes: [
+            .font: NSFont.systemFont(ofSize: 7, weight: .bold),
+            .foregroundColor: lcdInk.withAlphaComponent(0.95),
+            .kern: 0.35,
+        ])
+        let gap: CGFloat = 7, padding: CGFloat = 2.5, height: CGFloat = 10
+        let labelSize = label.size()
+        let width = ceil(labelSize.width + padding * 2)
+        let onLeft = display.powerPlay == display.away
+        guard onLeft || display.powerPlay == display.home else { return }
+        let x = onLeft ? line.midX - scoreWidth / 2 - gap - width : line.midX + scoreWidth / 2 + gap
+        // Centred on the capitals of the team name.
+        let tag = NSRect(x: x, y: line.minY + 2.5, width: width, height: height)
+
+        let box = NSBezierPath(roundedRect: tag.insetBy(dx: 0.45, dy: 0.45), xRadius: 2, yRadius: 2)
+        lcdInk.withAlphaComponent(0.95).setStroke()
+        box.lineWidth = 0.9
+        box.stroke()
+        label.draw(at: NSPoint(x: tag.midX - labelSize.width / 2 + 0.2, y: tag.midY - labelSize.height / 2))
     }
 
     /// One mark per shootout attempt, away team on the left: a filled circle
