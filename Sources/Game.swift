@@ -126,7 +126,7 @@ struct GameInfo: Equatable {
             var line: String
             if intermission {
                 // Written out, not as a clock. A playoff line drops "Resumes"
-                // in" to leave room for the series.
+                // to leave room for the series.
                 line = "End of \(periodName) · "
                 if secondsRemaining <= 0 { line += "Resuming" }
                 else { line += (series == nil ? "Resumes " : "") + resumesText }
