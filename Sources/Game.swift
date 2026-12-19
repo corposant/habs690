@@ -338,7 +338,7 @@ struct GameDisplay: Equatable {
     /// Before a game there is nothing for the bar to show, so the display is
     /// just the two lines (records sit on the top line beside the teams).
     var twoLines = false
-    /// Records at the start and end of line1, drawn smaller and not bold.
+    /// Records at the start and end of line1, drawn a little smaller.
     var awayRecord = ""
     var homeRecord = ""
     /// In a shootout the attempts are drawn in place of the progress bar.
