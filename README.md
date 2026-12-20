@@ -4,8 +4,9 @@ A tiny floating macOS gadget that plays the TSN 690 Montreal live radio stream,
 styled after the iTunes 5/6 mini player. Its display switches between a
 spectrum analyzer and the Canadiens game clock and score.
 
-A personal project for fellow fans. You build it from source on your own Mac,
-which takes three commands and about a minute. See [Install](#install).
+A personal project for fellow fans. Download it from
+[Releases](https://github.com/corposant/habs690/releases), or build it from
+source on your own Mac. See [Install](#install).
 
 
 <img width="601" height="342" alt="habs690" src="https://github.com/user-attachments/assets/59ac3135-fc6e-46ac-b582-a32f58724cd2" />
@@ -14,14 +15,25 @@ which takes three commands and about a minute. See [Install](#install).
 
 ## Install
 
-There is no ready-made download, on purpose. The app is not signed with a
-paid Apple developer certificate, and current macOS refuses to open a
-downloaded app like that. An app you build yourself opens normally.
+### Download
+
+1. Get `Habs690-<version>.zip` from the latest
+   [release](https://github.com/corposant/habs690/releases).
+2. Double-click it to unzip, and drag `Habs690.app` into your Applications
+   folder.
+3. Open it. The app is signed and notarized by Apple, so it opens without a
+   warning. Playback starts straight away.
+
+It runs on macOS 12 or later, on Apple silicon or Intel. It has only been
+tested on one Mac, on macOS 27.
+
+**Update:** download the new zip and replace the app in Applications.
+
+### Build from source
 
 **You need**
 
-- macOS 12 or later, on Apple silicon or Intel. It has only been built and
-  run on one Mac, on macOS 27.
+- macOS 12 or later.
 - Apple's Command Line Tools, for the Swift compiler: `xcode-select --install`
 - A network connection, for the stream and the scoreboard.
 
@@ -43,7 +55,8 @@ straight away. `./build.sh --no-install` only compiles, into `build/Habs690`.
 **Update:** `git pull`, then `./build.sh` again. It stops the running gadget,
 replaces the app and relaunches it.
 
-**Uninstall:** quit the gadget, drag `~/Applications/Habs690.app` to the Trash,
+**Uninstall:** quit the gadget, drag `Habs690.app` to the Trash (from
+Applications, or `~/Applications` if you built it),
 and optionally clear its saved settings:
 
 ```
@@ -150,6 +163,7 @@ Outside `Sources/`:
 | File | What it holds |
 |---|---|
 | `build.sh` | Build, install, launch. |
+| `release.sh` | Build a signed, notarized zip for a GitHub release. |
 | `Info.plist` | The app's name, identifier and settings (plain-http streams allowed). |
 | `Resources/AppIcon.icns` | The app icon, as installed. |
 | `Resources/AppIcon.png` | The same icon as a 1024-pixel PNG, kept as the editable source. |
@@ -196,6 +210,33 @@ shootout results, multi-overtime playoff games with their series, power plays, a
 game shows at each point of a week of the Canadiens' schedule. It prints PASS
 or FAIL per check. It does not install anything and does not touch the
 audio.
+
+## Making a release
+
+`./release.sh` builds one app for Apple silicon and Intel, signs it with a
+Developer ID certificate, has Apple notarize it, and leaves
+`build/Habs690-<version>.zip` ready to attach to a GitHub release. Bump
+`CFBundleShortVersionString` and `CFBundleVersion` in `Info.plist` first.
+
+One-time setup, on the Mac that makes releases:
+
+1. **Certificate.** In Xcode, Settings → Accounts → your team → Manage
+   Certificates → + → Developer ID Application. (Or create one at
+   developer.apple.com under Certificates and open it in Keychain Access.)
+2. **Notary password.** At account.apple.com, Sign-In and Security →
+   App-Specific Passwords, make one for notarytool.
+3. **Store it** in the keychain under the profile name the script uses:
+
+   ```
+   xcrun notarytool store-credentials habs690 \
+     --apple-id <your Apple ID> --team-id <your team ID> --password <app-specific password>
+   ```
+
+   The team ID is on developer.apple.com under Membership details.
+
+The released app uses the plain `AppIcon.icns`: the custom Finder icon that
+`build.sh` stamps on can't be carried by a signed app, so recent macOS may
+show the logo on a rounded-square plate.
 
 ## Troubleshooting
 
