@@ -239,7 +239,7 @@ final class LCDView: NSView {
         }
     }
 
-    /// "17-12-7 MTL @ MIN 24-7-6": records bold like the teams, 1.5 pt smaller.
+    /// "(17-12-7) MTL @ MIN (24-7-6)": records in the second line's style.
     private func drawMatchupWithRecords(in rect: NSRect) {
         let p = NSMutableParagraphStyle()
         p.alignment = .center
@@ -250,7 +250,8 @@ final class LCDView: NSView {
             .paragraphStyle: p,
         ])
         let record: [NSAttributedString.Key: Any] = [
-            .font: NSFont.monospacedDigitSystemFont(ofSize: 10.5, weight: .semibold),
+            .font: NSFont.monospacedDigitSystemFont(ofSize: 9.5, weight: .medium),
+            .foregroundColor: lcdInk.withAlphaComponent(0.75),
         ]
         let whole = display.line1 as NSString
         let away = (display.awayRecord as NSString).length, home = (display.homeRecord as NSString).length
