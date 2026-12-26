@@ -335,12 +335,12 @@ struct GameDisplay: Equatable {
     /// Text shown in place of the progress bar: the series around a playoff
     /// game. Empty means draw the bar, unless there is no bottom row.
     var footer = ""
-    /// Before a game there is nothing for the bar to show, so the display is
-    /// just the two lines (records sit on the top line beside the teams).
+    /// Before a game with records: line2 holds the records and the start time
+    /// moves to this bottom line, in place of the progress bar.
+    var line3 = ""
+    /// Before a game without records there is nothing for the bar to show,
+    /// so the display is just the two lines.
     var twoLines = false
-    /// Records at the start and end of line1, drawn in the second line's style.
-    var awayRecord = ""
-    var homeRecord = ""
     /// In a shootout the attempts are drawn in place of the progress bar.
     var inShootout = false
     var shootout: [ShootoutAttempt] = []
@@ -372,14 +372,15 @@ struct GameDisplay: Equatable {
         }
         if g.isLive || g.isFinal {
             d.line1 = "\(g.away)  \(g.awayScore) – \(g.homeScore)  \(g.home)"
-        } else if !g.isCalledOff, !g.awayRecord.isEmpty, !g.homeRecord.isEmpty {
-            d.awayRecord = "(\(g.awayRecord))"
-            d.homeRecord = "(\(g.homeRecord))"
-            d.line1 = "\(d.awayRecord) \(g.away) @ \(g.home) \(d.homeRecord)"
         } else {
             d.line1 = "\(g.away) @ \(g.home)"
         }
-        d.line2 = g.detailLine(now: now, timeZone: timeZone)
+        var detail = g.detailLine(now: now, timeZone: timeZone)
+        if let last = lastSuccess, isStale(game: g, lastSuccess: last, now: now) {
+            timeFormatter.timeZone = timeZone
+            detail += " · as of " + timeFormatter.string(from: last)
+        }
+        d.line2 = detail
         d.progress = g.progress
         d.away = g.away
         d.home = g.home
@@ -389,12 +390,12 @@ struct GameDisplay: Equatable {
             d.shootout = g.shootout
         } else if !g.isLive, let series = g.series {
             d.footer = series.summary
+        } else if g.isUpcoming, !g.isCalledOff, !g.awayRecord.isEmpty, !g.homeRecord.isEmpty {
+            // "TOR @ MTL" / "12-20-6 · 18-12-7" / "Today · 6:00 PM CST"
+            d.line2 = "\(g.awayRecord) · \(g.homeRecord)"
+            d.line3 = detail
         } else if g.isUpcoming {
             d.twoLines = true
-        }
-        if let last = lastSuccess, isStale(game: g, lastSuccess: last, now: now) {
-            timeFormatter.timeZone = timeZone
-            d.line2 += " · as of " + timeFormatter.string(from: last)
         }
         return d
     }
