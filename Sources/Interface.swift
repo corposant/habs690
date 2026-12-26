@@ -214,6 +214,10 @@ final class LCDView: NSView {
     }
 
     private func drawGame(cx: CGFloat, cw: CGFloat, H: CGFloat) {
+        if !display.line3.isEmpty && !display.twoLines {
+            drawThreeLines(cx: cx, cw: cw, H: H)
+            return
+        }
         // With no bottom row, the two lines drop to sit in the middle.
         let drop: CGFloat = display.twoLines ? 7 : 0
         let line1 = NSRect(x: cx, y: H - 20 - drop, width: cw, height: 15)
@@ -225,9 +229,6 @@ final class LCDView: NSView {
         // The bottom row: shootout marks, a line of text, or the progress bar.
         if display.twoLines {
             return
-        } else if !display.line3.isEmpty {
-            text(display.line3, size: 9.5, weight: .medium, alpha: 0.75,
-                 in: NSRect(x: cx, y: 5, width: cw, height: 12), align: .center)
         } else if display.inShootout {
             drawShootout(cx: cx, cw: cw)
         } else if !display.footer.isEmpty {
@@ -262,6 +263,27 @@ final class LCDView: NSView {
         box.lineWidth = 0.9
         box.stroke()
         label.draw(at: NSPoint(x: tag.midX - labelSize.width / 2 + 0.2, y: tag.midY - labelSize.height / 2))
+    }
+
+    /// Three lines of text (before a game: teams, records, start time), spaced
+    /// evenly: the gaps above, between and below the lines' capitals match.
+    private func drawThreeLines(cx: CGFloat, cw: CGFloat, H: CGFloat) {
+        let lines: [(String, CGFloat, NSFont.Weight, CGFloat)] = [
+            (display.line1, 12, .semibold, 0.95),
+            (display.line2, 9.5, .medium, 0.75),
+            (display.line3, 9.5, .medium, 0.75),
+        ]
+        let fonts = lines.map { NSFont.monospacedDigitSystemFont(ofSize: $0.1, weight: $0.2) }
+        let space = (H - fonts.reduce(0) { $0 + $1.capHeight }) / CGFloat(lines.count + 1)
+        var capTop = H - space
+        for (line, font) in zip(lines, fonts) {
+            let baseline = capTop - font.capHeight
+            // draw(in:) puts the first baseline one ascender below the rect's top.
+            let h = ceil(font.ascender - font.descender) + 1
+            let rect = NSRect(x: cx, y: baseline + font.ascender - h, width: cw, height: h)
+            text(line.0, size: line.1, weight: line.2, alpha: line.3, in: rect, align: .center)
+            capTop = baseline - space
+        }
     }
 
     /// One mark per shootout attempt, away team on the left: a filled circle
