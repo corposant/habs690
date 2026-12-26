@@ -217,11 +217,7 @@ final class LCDView: NSView {
         // With no bottom row, the two lines drop to sit in the middle.
         let drop: CGFloat = display.twoLines ? 7 : 0
         let line1 = NSRect(x: cx, y: H - 20 - drop, width: cw, height: 15)
-        if display.awayRecord.isEmpty {
-            text(display.line1, size: 12, weight: .semibold, alpha: 0.95, in: line1, align: .center)
-        } else {
-            drawMatchupWithRecords(in: line1)
-        }
+        text(display.line1, size: 12, weight: .semibold, alpha: 0.95, in: line1, align: .center)
         if !display.powerPlay.isEmpty { drawPowerPlayTag(beside: line1) }
         text(display.line2, size: 9.5, weight: .medium, alpha: 0.75,
              in: NSRect(x: cx, y: H - 33 - drop, width: cw, height: 12), align: .center)
@@ -229,6 +225,9 @@ final class LCDView: NSView {
         // The bottom row: shootout marks, a line of text, or the progress bar.
         if display.twoLines {
             return
+        } else if !display.line3.isEmpty {
+            text(display.line3, size: 9.5, weight: .medium, alpha: 0.75,
+                 in: NSRect(x: cx, y: 5, width: cw, height: 12), align: .center)
         } else if display.inShootout {
             drawShootout(cx: cx, cw: cw)
         } else if !display.footer.isEmpty {
@@ -237,27 +236,6 @@ final class LCDView: NSView {
         } else {
             drawProgress(cx: cx, cw: cw)
         }
-    }
-
-    /// "(17-12-7) MTL @ MIN (24-7-6)": records in the second line's style.
-    private func drawMatchupWithRecords(in rect: NSRect) {
-        let p = NSMutableParagraphStyle()
-        p.alignment = .center
-        p.lineBreakMode = .byTruncatingTail
-        let s = NSMutableAttributedString(string: display.line1, attributes: [
-            .font: NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .semibold),
-            .foregroundColor: lcdInk.withAlphaComponent(0.95),
-            .paragraphStyle: p,
-        ])
-        let record: [NSAttributedString.Key: Any] = [
-            .font: NSFont.monospacedDigitSystemFont(ofSize: 9.5, weight: .medium),
-            .foregroundColor: lcdInk.withAlphaComponent(0.75),
-        ]
-        let whole = display.line1 as NSString
-        let away = (display.awayRecord as NSString).length, home = (display.homeRecord as NSString).length
-        s.addAttributes(record, range: NSRange(location: 0, length: away))
-        s.addAttributes(record, range: NSRange(location: whole.length - home, length: home))
-        s.draw(in: rect)
     }
 
     /// A small outlined "PP" tag, like the iTunes Store's HD and CLEAN tags,
