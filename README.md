@@ -6,7 +6,7 @@ mini player, and its display switches between a spectrum analyzer and the
 Canadiens game clock and score.
 
 A personal project for fellow fans. Download it from
-[Releases](https://github.com/corposant/habs690/releases), or build it from
+[Releases](https://github.com/corposant/just690/releases), or build it from
 source on your own Mac. See [Install](#install).
 
 
@@ -19,7 +19,7 @@ source on your own Mac. See [Install](#install).
 ### Download
 
 1. Get `Just690-<version>.zip` from the latest
-   [release](https://github.com/corposant/habs690/releases).
+   [release](https://github.com/corposant/just690/releases).
 2. Double-click it to unzip, and drag `Just 690.app` into your Applications
    folder.
 3. Open it. The app is signed and notarized by Apple, so it opens without a
@@ -41,12 +41,12 @@ tested on one Mac, on macOS 27.
 **Build and install**
 
 ```
-git clone https://github.com/corposant/habs690.git
-cd habs690
+git clone https://github.com/corposant/just690.git
+cd just690
 ./build.sh
 ```
 
-Or download the source of a [release](https://github.com/corposant/habs690/releases),
+Or download the source of a [release](https://github.com/corposant/just690/releases),
 unzip it, and run `./build.sh` in that folder.
 
 `build.sh` compiles everything in `Sources/`, installs `Just 690.app` into
