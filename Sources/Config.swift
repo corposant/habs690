@@ -16,3 +16,6 @@ let team = "MTL"
 let teamName = "Canadiens"
 let teamFeed = URL(string: "https://api-web.nhle.com/v1/scoreboard/\(team)/now")!
 let leagueFeed = URL(string: "https://api-web.nhle.com/v1/scoreboard/now")!
+
+/// The project's page, linked from the About window and the Help menu.
+let projectPage = URL(string: "https://github.com/corposant/just690")!

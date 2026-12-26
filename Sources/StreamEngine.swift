@@ -204,6 +204,13 @@ final class StreamEngine: NSObject, URLSessionDataDelegate {
             fail("no decodable audio after 10 s")
             return
         }
+        // macOS stops the engine when the sound output changes to one with a
+        // different format (headphones plugged in, AirPods connected). It
+        // doesn't restart itself, so reconnect.
+        if producedAudio && !engine.isRunning {
+            fail("the sound output changed")
+            return
+        }
         // Ran out of buffered audio? Stop, rebuild a cushion, then carry on.
         if !waiting, !userPaused, let pcm = pcmFormat,
            let rt = node.lastRenderTime, rt.isSampleTimeValid,

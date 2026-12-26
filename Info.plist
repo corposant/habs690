@@ -3,13 +3,17 @@
 <plist version="1.0">
 <dict>
   <key>CFBundleName</key><string>Just 690</string>
-  <key>CFBundleIdentifier</key><string>local.gadget.just690</string>
+  <key>CFBundleIdentifier</key><string>io.github.corposant.just690</string>
   <key>CFBundleExecutable</key><string>Just690</string>
+  <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
+  <key>CFBundleDevelopmentRegion</key><string>en</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleIconFile</key><string>AppIcon</string>
   <key>CFBundleShortVersionString</key><string>1.1</string>
   <key>CFBundleVersion</key><string>2</string>
   <key>LSMinimumSystemVersion</key><string>12.0</string>
+  <key>LSApplicationCategoryType</key><string>public.app-category.music</string>
+  <key>NSHumanReadableCopyright</key><string>Copyright © 2026 Scott Ticknor. MIT licence.</string>
   <key>NSHighResolutionCapable</key><true/>
   <!-- The station's redirect can hand back a plain-http stream server. -->
   <key>NSAppTransportSecurity</key>

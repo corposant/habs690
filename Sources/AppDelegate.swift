@@ -3,14 +3,28 @@ import AVFoundation
 
 // MARK: - App
 
-final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
-    var window: NSWindow!
+/// The gadget's window. Space plays and pauses, as in Music, unless a button
+/// has the keyboard focus, in which case Space presses that button.
+final class GadgetWindow: NSWindow {
+    var onSpace: (() -> Void)?
+
+    override func keyDown(with event: NSEvent) {
+        let modifiers = event.modifierFlags.intersection([.command, .option, .control, .shift])
+        if event.charactersIgnoringModifiers == " ", modifiers.isEmpty {
+            if !event.isARepeat { onSpace?() }
+        } else {
+            super.keyDown(with: event)
+        }
+    }
+}
+
+final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuItemValidation {
+    var window: GadgetWindow!
     var playButton: RoundButton!
     var volumeButton: RoundButton!
     var lcd: LCDView!
     var slider: NSSlider!
     let popover = NSPopover()
-    var modeItem: NSMenuItem!
     lazy var settings = SettingsWindowController(
         diagnostics: { [unowned self] in self.diagnostics() },
         canRetryEngine: { [unowned self] in self.useLegacy },
@@ -44,9 +58,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         // A real titled window with a hidden, transparent title bar: this is
         // what gives the standard red / yellow / green traffic lights.
-        window = NSWindow(contentRect: NSRect(origin: .zero, size: size),
-                          styleMask: [.titled, .closable, .miniaturizable, .fullSizeContentView],
-                          backing: .buffered, defer: false)
+        window = GadgetWindow(contentRect: NSRect(origin: .zero, size: size),
+                              styleMask: [.titled, .closable, .miniaturizable, .fullSizeContentView],
+                              backing: .buffered, defer: false)
+        window.delegate = self
+        window.onSpace = { [weak self] in self?.toggle() }
         window.title = "Just 690"
         window.titleVisibility = .hidden
         window.titlebarAppearsTransparent = true
@@ -74,6 +90,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         volumeButton.glyphSize = 9.5
         volumeButton.frame = NSRect(x: 50, y: 12, width: 24, height: 24)
         volumeButton.toolTip = "Volume"
+        volumeButton.setAccessibilityLabel("Volume")
         body.addSubview(volumeButton)
 
         // The display.
@@ -87,6 +104,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                           target: self, action: #selector(volumeChanged))
         slider.isVertical = true
         slider.controlSize = .small
+        slider.setAccessibilityLabel("Volume")
         slider.frame = NSRect(x: 10, y: 10, width: 20, height: 120)
         let popView = NSView(frame: NSRect(x: 0, y: 0, width: 40, height: 140))
         popView.addSubview(slider)
@@ -148,8 +166,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         window.collectionBehavior = Prefs.allDesktops ? [.canJoinAllSpaces, .fullScreenAuxiliary] : []
     }
 
-    // The red traffic light closes the only window, which quits the gadget.
-    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+    // Closing the gadget quits it, even if Settings or About is still open.
+    func windowShouldClose(_ sender: NSWindow) -> Bool {
+        NSApp.terminate(nil)
+        return false
+    }
 
     // Clicking the Dock icon brings the gadget back, including from minimised.
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
@@ -161,64 +182,146 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// Right-click on the gadget.
     func buildContextMenu() -> NSMenu {
         let menu = NSMenu()
-        menu.addItem(withTitle: "Play / Pause", action: #selector(toggle), keyEquivalent: "").target = self
-        menu.addItem(withTitle: "Jump to Live", action: #selector(jumpToLive), keyEquivalent: "").target = self
-        modeItem = menu.addItem(withTitle: "Show Game Clock", action: #selector(toggleMode), keyEquivalent: "")
-        modeItem.target = self
+        add("Play", #selector(toggle), to: menu)
+        add("Jump to Live", #selector(jumpToLive), to: menu)
+        add("Show Game Clock", #selector(toggleMode), to: menu)
         menu.addItem(.separator())
-        menu.addItem(withTitle: "Settings…", action: #selector(showSettings), keyEquivalent: "").target = self
+        add("Settings…", #selector(showSettings), to: menu)
         menu.addItem(.separator())
         menu.addItem(withTitle: "Quit Just 690", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "")
-        menu.delegate = self
         return menu
     }
 
-    func menuWillOpen(_ menu: NSMenu) {
-        modeItem.title = lcd.mode == .analyzer ? "Show Game Clock" : "Show Analyzer"
+    /// Right-click on the Dock icon. macOS adds Quit and the rest below these.
+    func applicationDockMenu(_ sender: NSApplication) -> NSMenu? {
+        let menu = NSMenu()
+        add(playTitle, #selector(toggle), to: menu)
+        add("Jump to Live", #selector(jumpToLive), to: menu)
+        return menu
     }
 
-    /// The menu bar shown while the gadget is the active app.
+    /// The menu bar shown while the gadget is the active app: the standard
+    /// Mac menus, in the standard order, plus Controls.
     func buildMainMenu() {
         let main = NSMenu()
 
-        let appItem = NSMenuItem()
-        let appMenu = NSMenu()
-        appMenu.addItem(withTitle: "About Just 690",
-                        action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
+        let appMenu = addMenu("Just 690", to: main)
+        add("About Just 690", #selector(showAbout), to: appMenu)
         appMenu.addItem(.separator())
-        appMenu.addItem(withTitle: "Settings…", action: #selector(showSettings), keyEquivalent: ",").target = self
+        add("Settings…", #selector(showSettings), key: ",", to: appMenu)
+        appMenu.addItem(.separator())
+        let services = NSMenu(title: "Services")
+        appMenu.addItem(withTitle: "Services", action: nil, keyEquivalent: "").submenu = services
         appMenu.addItem(.separator())
         appMenu.addItem(withTitle: "Hide Just 690", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
+        appMenu.addItem(withTitle: "Hide Others", action: #selector(NSApplication.hideOtherApplications(_:)),
+                        keyEquivalent: "h").keyEquivalentModifierMask = [.command, .option]
+        appMenu.addItem(withTitle: "Show All", action: #selector(NSApplication.unhideAllApplications(_:)), keyEquivalent: "")
+        appMenu.addItem(.separator())
         appMenu.addItem(withTitle: "Quit Just 690", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
-        appItem.submenu = appMenu
-        main.addItem(appItem)
 
-        let controlsItem = NSMenuItem()
-        let controls = NSMenu(title: "Controls")
-        let items = [
-            controls.addItem(withTitle: "Play / Pause", action: #selector(toggle), keyEquivalent: "p"),
-            controls.addItem(withTitle: "Jump to Live", action: #selector(jumpToLive), keyEquivalent: "l"),
-            controls.addItem(withTitle: "Switch Analyzer / Game Clock", action: #selector(toggleMode), keyEquivalent: "g"),
-        ]
-        for item in items { item.target = self }
-        controlsItem.submenu = controls
-        main.addItem(controlsItem)
+        let fileMenu = addMenu("File", to: main)
+        fileMenu.addItem(withTitle: "Close", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
 
-        let windowItem = NSMenuItem()
-        let windowMenu = NSMenu(title: "Window")
+        // For the selectable text in Settings and About.
+        let editMenu = addMenu("Edit", to: main)
+        editMenu.addItem(withTitle: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
+        editMenu.addItem(withTitle: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
+
+        let controls = addMenu("Controls", to: main)
+        add("Play", #selector(toggle), key: "p", to: controls)
+        add("Jump to Live", #selector(jumpToLive), key: "l", to: controls)
+        controls.addItem(.separator())
+        add("Increase Volume", #selector(increaseVolume), key: "\u{F700}", to: controls)   // up arrow
+        add("Decrease Volume", #selector(decreaseVolume), key: "\u{F701}", to: controls)   // down arrow
+        controls.addItem(.separator())
+        add("Show Game Clock", #selector(toggleMode), key: "g", to: controls)
+
+        let windowMenu = addMenu("Window", to: main)
         windowMenu.addItem(withTitle: "Minimize", action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")
-        windowItem.submenu = windowMenu
-        main.addItem(windowItem)
+        windowMenu.addItem(withTitle: "Zoom", action: #selector(NSWindow.performZoom(_:)), keyEquivalent: "")
+        windowMenu.addItem(.separator())
+        windowMenu.addItem(withTitle: "Bring All to Front", action: #selector(NSApplication.arrangeInFront(_:)), keyEquivalent: "")
+
+        let helpMenu = addMenu("Help", to: main)
+        add("Just 690 Help", #selector(openHelp), key: "?", to: helpMenu)
+        helpMenu.addItem(.separator())
+        add("Latest Release on GitHub", #selector(openReleases), to: helpMenu)
+        add("Report a Problem", #selector(openIssues), to: helpMenu)
 
         NSApp.mainMenu = main
+        NSApp.servicesMenu = services
         NSApp.windowsMenu = windowMenu
+        NSApp.helpMenu = helpMenu
+    }
+
+    private func addMenu(_ title: String, to main: NSMenu) -> NSMenu {
+        let menu = NSMenu(title: title)
+        main.addItem(withTitle: title, action: nil, keyEquivalent: "").submenu = menu
+        return menu
+    }
+
+    /// Adds an item handled by this class.
+    private func add(_ title: String, _ action: Selector, key: String = "", to menu: NSMenu) {
+        menu.addItem(withTitle: title, action: action, keyEquivalent: key).target = self
+    }
+
+    var playTitle: String { wantsPlay ? "Pause" : "Play" }
+
+    /// Called as a menu opens: items that switch something say what they will do.
+    func validateMenuItem(_ item: NSMenuItem) -> Bool {
+        switch item.action {
+        case #selector(toggle): item.title = playTitle
+        case #selector(toggleMode): item.title = lcd.mode == .analyzer ? "Show Game Clock" : "Show Analyzer"
+        case #selector(increaseVolume): return slider.doubleValue < 1
+        case #selector(decreaseVolume): return slider.doubleValue > 0
+        default: break
+        }
+        return true
+    }
+
+    // MARK: About and Help
+
+    /// The standard About window. The name, version, icon and copyright come
+    /// from Info.plist; this adds the text underneath.
+    @objc func showAbout() {
+        let centred = NSMutableParagraphStyle()
+        centred.alignment = .center
+        centred.paragraphSpacing = 6
+        let plain: [NSAttributedString.Key: Any] = [
+            .font: NSFont.systemFont(ofSize: NSFont.smallSystemFontSize),
+            .foregroundColor: NSColor.labelColor,
+            .paragraphStyle: centred,
+        ]
+        let credits = NSMutableAttributedString(string: """
+            Plays \(stationName) and follows the \(teamName) score.
+            A fan project, not affiliated with or endorsed by TSN, Bell Media, \
+            the NHL, the Montreal Canadiens or Apple.
+
+            """, attributes: plain)
+        credits.append(NSAttributedString(string: "Just 690 on GitHub",
+                                          attributes: plain.merging([.link: projectPage]) { $1 }))
+        NSApp.activate(ignoringOtherApps: true)
+        NSApp.orderFrontStandardAboutPanel(options: [.credits: credits])
+    }
+
+    @objc func openHelp() { open("#using-it") }
+    @objc func openReleases() { open("/releases/latest") }
+    @objc func openIssues() { open("/issues") }
+
+    private func open(_ path: String) {
+        if let url = URL(string: projectPage.absoluteString + path) { NSWorkspace.shared.open(url) }
     }
 
     // MARK: Controls
 
     func setStatus(_ s: String) { lcd.status = s }
 
-    func setPlaying(_ playing: Bool) { playButton.symbol = playing ? "pause.fill" : "play.fill" }
+    func setPlaying(_ playing: Bool) {
+        playButton.symbol = playing ? "pause.fill" : "play.fill"
+        playButton.toolTip = playing ? "Pause" : "Play"
+        playButton.setAccessibilityLabel(playing ? "Pause" : "Play")
+    }
 
     func updateVolumeIcon() {
         let v = slider.doubleValue
@@ -241,6 +344,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         player?.volume = v
         Prefs.volume = slider.doubleValue
         updateVolumeIcon()
+    }
+
+    @objc func increaseVolume() { nudgeVolume(by: 0.1) }
+    @objc func decreaseVolume() { nudgeVolume(by: -0.1) }
+
+    private func nudgeVolume(by step: Double) {
+        slider.doubleValue = min(1, max(0, slider.doubleValue + step))
+        volumeChanged()
     }
 
     @objc func toggleMode() {
@@ -289,6 +400,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc func jumpToLive() { start() }
 
     @objc func showSettings() {
+        NSApp.activate(ignoringOtherApps: true)   // right-clicking the gadget doesn't
         settings.show(level: window.level)
     }
 

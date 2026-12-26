@@ -21,6 +21,10 @@ final class RoundButton: NSButton {
 
     override var mouseDownCanMoveWindow: Bool { false }
 
+    // The focus ring for keyboard navigation follows the circle.
+    override var focusRingMaskBounds: NSRect { bounds }
+    override func drawFocusRingMask() { NSBezierPath(ovalIn: bounds.insetBy(dx: 1, dy: 1)).fill() }
+
     override func draw(_ dirtyRect: NSRect) {
         let circle = NSBezierPath(ovalIn: bounds.insetBy(dx: 1, dy: 1))
         let top = isHighlighted ? NSColor(white: 0.74, alpha: 1) : NSColor(white: 1.0, alpha: 1)
@@ -42,9 +46,11 @@ final class RoundButton: NSButton {
 }
 
 /// The little round button at the left of the display that flips its view.
-final class ToggleDot: NSView {
-    var onClick: (() -> Void)?
+final class ToggleDot: NSButton {
     override var mouseDownCanMoveWindow: Bool { false }
+
+    override var focusRingMaskBounds: NSRect { bounds }
+    override func drawFocusRingMask() { NSBezierPath(ovalIn: bounds.insetBy(dx: 4, dy: 4)).fill() }
 
     override func draw(_ dirtyRect: NSRect) {
         let d: CGFloat = 11
@@ -61,20 +67,22 @@ final class ToggleDot: NSView {
         lcdInk.withAlphaComponent(0.85).setFill()
         tri.fill()
     }
-
-    override func mouseDown(with event: NSEvent) {}
-    override func mouseUp(with event: NSEvent) {
-        if bounds.contains(convert(event.locationInWindow, from: nil)) { onClick?() }
-    }
 }
 
 /// A transparent layer over the display that holds only the analyzer bars, so
 /// the 30 fps updates repaint the bars and leave the paper and text cached.
+/// It also speaks for the whole display, which is drawn rather than made of
+/// text fields, so VoiceOver has something to read.
 private final class BarsView: NSView {
     var drawer: (() -> Void)?
     override var isOpaque: Bool { false }
     override func hitTest(_ point: NSPoint) -> NSView? { nil }   // clicks go to the display
     override func draw(_ dirtyRect: NSRect) { drawer?() }
+
+    var spokenText: (() -> String)?
+    override func isAccessibilityElement() -> Bool { true }
+    override func accessibilityRole() -> NSAccessibility.Role? { .staticText }
+    override func accessibilityValue() -> Any? { spokenText?() }
 }
 
 /// The paper-and-ink display: spectrum analyzer or game clock.
@@ -101,16 +109,38 @@ final class LCDView: NSView {
     override init(frame: NSRect) {
         super.init(frame: frame)
         toggle.frame = NSRect(x: 4, y: (frame.height - 22) / 2, width: 22, height: 22)
+        toggle.title = ""
+        toggle.isBordered = false
+        toggle.target = self
+        toggle.action = #selector(toggleClicked)
         toggle.toolTip = "Switch between the analyzer and the game clock"
-        toggle.onClick = { [weak self] in self?.onToggle?() }
+        toggle.setAccessibilityLabel("Switch between the analyzer and the game clock")
         bars.frame = bounds
         bars.autoresizingMask = [.width, .height]
         bars.drawer = { [unowned self] in if self.mode == .analyzer { self.drawBars() } }
+        bars.spokenText = { [unowned self] in self.spokenText }
         addSubview(bars)   // under the toggle dot, which is added next
         addSubview(toggle)
     }
 
     required init?(coder: NSCoder) { fatalError("not used") }
+
+    @objc private func toggleClicked() { onToggle?() }
+
+    /// What the display says, in words, for VoiceOver.
+    private var spokenText: String {
+        guard mode == .game else { return "\(stationName), \(status)" }
+        var parts = [display.line1, display.line2]
+        if !display.powerPlay.isEmpty { parts.append("\(display.powerPlay) power play") }
+        if display.inShootout {
+            for name in [display.away, display.home] {
+                let goals = display.shootout.filter { $0.team == name && $0.goal }.count
+                parts.append("\(name) shootout goals: \(goals)")
+            }
+        }
+        parts += [display.line3, display.footer]
+        return parts.filter { !$0.isEmpty }.joined(separator: ", ")
+    }
 
     /// Bars rise quickly, fall gradually, and leave a slow-falling peak mark.
     func push(_ target: [Float]) {

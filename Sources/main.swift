@@ -5,14 +5,16 @@ let args = CommandLine.arguments
 // --selftest: checks the game clock logic against real past games.
 if args.contains("--selftest") { exit(SelfTest.run()) }
 
-// The app used to be called Habs690. Copy its settings over, once.
+// The app used to have other names. Copy its settings over, once.
 do {
     let store = UserDefaults.standard
-    if !store.bool(forKey: "copiedHabs690Settings") {
-        for (key, value) in store.persistentDomain(forName: "local.gadget.habs690") ?? [:] {
-            store.set(value, forKey: key.replacingOccurrences(of: "Habs690Window", with: "Just690Window"))
+    if !store.bool(forKey: "importedOldSettings") {
+        for old in ["local.gadget.habs690", "local.gadget.just690"] {   // the later name wins
+            for (key, value) in store.persistentDomain(forName: old) ?? [:] {
+                store.set(value, forKey: key.replacingOccurrences(of: "Habs690Window", with: "Just690Window"))
+            }
         }
-        store.set(true, forKey: "copiedHabs690Settings")
+        store.set(true, forKey: "importedOldSettings")
     }
 }
 

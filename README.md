@@ -63,17 +63,17 @@ Applications, or `~/Applications` if you built it),
 and optionally clear its saved settings:
 
 ```
-defaults delete local.gadget.just690
+defaults delete io.github.corposant.just690
 ```
 
 ## Using it
 
 | Control | What it does |
 |---|---|
-| Red traffic light | Quits the gadget |
+| Red traffic light, or ⌘W | Quits the gadget |
 | Yellow traffic light | Minimises it to the Dock |
 | Green traffic light | Disabled; the window is a fixed size |
-| Play / pause button | Pauses and resumes the stream |
+| Play / pause button, or Space | Pauses and resumes the stream |
 | Speaker button | Opens a pop-up volume slider |
 | Small round button at the left of the display | Switches between the analyzer and the game clock |
 | Drag anywhere else | Moves the gadget |
@@ -83,9 +83,14 @@ defaults delete local.gadget.just690
   desktop. Both can be turned off in Settings.
 - It has a Dock icon while running. Clicking it brings the gadget forward, or
   back from minimised.
-- While it is the active app, the menu bar has Settings (⌘,), Play / Pause
-  (⌘P), Jump to Live (⌘L), the view switch (⌘G), Minimize (⌘M), Hide (⌘H)
-  and Quit (⌘Q).
+- While it is the active app, the menu bar has the usual Mac menus. The
+  gadget's own commands are under Controls: Play / Pause (⌘P), Jump to Live
+  (⌘L), volume up and down (⌘↑ and ⌘↓) and the view switch (⌘G). Settings is
+  ⌘, and the Help menu opens this page.
+- Right-clicking the Dock icon also has Play / Pause and Jump to Live.
+- VoiceOver reads the buttons and what the display shows.
+- If the sound output changes (say, you plug in headphones), the gadget may
+  reconnect, which takes a few seconds.
 - It remembers its position, volume and which view was showing.
 - **Pause:** a pause under a minute resumes where it left off, so you are that
   far behind live. A longer pause drops the connection and resumes at the
@@ -200,6 +205,10 @@ Outside `Sources/`:
 | `playerservices.streamtheworld.com`, and the stream server it redirects to | The radio stream |
 | `api-web.nhle.com` | The scoreboard |
 
+The gadget has no accounts, ads, analytics or tracking, and sends nothing
+about you anywhere. As with any stream or website, those hosts see your IP
+address. Its settings stay on your Mac.
+
 The app allows plain-http connections because the station's redirect can
 point at an unencrypted stream server.
 
@@ -260,8 +269,10 @@ One-time setup, on the Mac that makes releases:
 - The intermission, overtime, shootout and playoff displays are checked
   against the feed's data for past games, and have not yet been watched live
   through a real game in those states.
-- The build is signed ad hoc for the Mac it is built on. Copying the built
-  app to another Mac is not supported; build it there instead.
+- A copy you build yourself with `build.sh` is signed only for that Mac. To
+  use the gadget on another Mac, download the release or build it there.
+- It doesn't check for updates. Help → Latest Release on GitHub shows the
+  newest version, and About Just 690 shows yours.
 - The station and team are fixed in the code, in `Config.swift`.
 
 ## Licence
