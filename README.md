@@ -114,8 +114,8 @@ The gadget's day runs from 5 AM to 5 AM in your local time.
 | When | Top line | Second line | Bottom row |
 |---|---|---|---|
 | No game today | Last game's final score | `Final` | Full progress bar |
-| Game day, from 5 AM | `CAR @ MTL` | `Today · 7:00 PM EST` | Both teams' records |
-| About 30 minutes before the start | `CAR @ MTL` | `Pregame · 7:00 PM EST` | Both teams' records |
+| Game day, from 5 AM | `CAR @ MTL` | Both teams' records | `Today · 7:00 PM EST` |
+| About 30 minutes before the start | `CAR @ MTL` | Both teams' records | `Pregame · 7:00 PM EST` |
 | During the game | `CAR  2 – 1  MTL` | `2nd Period · 12:34` | Progress bar |
 | Intermission | The score | `End of 2nd · Resumes 11m` | Progress bar |
 | Overtime | The score | `Overtime · 3:10` | Full progress bar |
