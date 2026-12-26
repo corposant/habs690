@@ -100,8 +100,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         body.menu = buildContextMenu()
         buildMainMenu()
 
-        // Show the bare logo in the Dock while running. An icon set this way is
-        // drawn exactly as given, with no rounded-square plate behind it.
+        // Set the Dock icon directly while running. An icon set this way is
+        // drawn exactly as given, whatever macOS does to bundled icons.
         if let url = Bundle.main.url(forResource: "AppIcon", withExtension: "icns"),
            let icon = NSImage(contentsOf: url) {
             NSApp.applicationIconImage = icon

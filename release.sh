@@ -41,8 +41,6 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$OUT/Habs690" "$APP/Contents/MacOS/Habs690"
 cp Info.plist "$APP/Contents/Info.plist"
 cp Resources/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
-# No custom Finder icon here, unlike build.sh: it is an extra file with a
-# resource fork, which a signed, notarized app can't carry.
 
 echo "Signing with $IDENTITY…"
 codesign --force --options runtime --timestamp --sign "$IDENTITY" "$APP"

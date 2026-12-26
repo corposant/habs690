@@ -148,7 +148,7 @@ only Apple's frameworks (AppKit, AVFoundation, AudioToolbox, Accelerate).
 
 | File | What it holds |
 |---|---|
-| `main.swift` | Entry point. Starts the app, or with `--seticon` stamps the custom icon for `build.sh`. |
+| `main.swift` | Entry point. Starts the app, or with `--selftest` checks the game clock. |
 | `Config.swift` | The station's name and stream addresses, the team, and the scoreboard addresses. |
 | `StreamEngine.swift` | The audio path: downloads the AAC stream, parses and decodes it, and plays it through `AVAudioEngine`. Handles buffering, underruns, stalls and reconnects. |
 | `SpectrumAnalyzer.swift` | Turns the audio being played into 20 band levels with an FFT, scaled automatically to the stream's loudness. |
@@ -166,7 +166,8 @@ Outside `Sources/`:
 | `release.sh` | Build a signed, notarized zip for a GitHub release. |
 | `Info.plist` | The app's name, identifier and settings (plain-http streams allowed). |
 | `Resources/AppIcon.icns` | The app icon, as installed. |
-| `Resources/AppIcon.png` | The same icon as a 1024-pixel PNG, kept as the editable source. |
+| `Resources/AppIcon.svg` | The icon's drawing, kept as the editable source. `AppIcon-32.svg` and `AppIcon-16.svg` are simpler drawings for those two sizes. |
+| `Resources/AppIcon.png` | The same icon as a 1024-pixel PNG. |
 
 ### How the pieces fit
 
@@ -234,10 +235,6 @@ One-time setup, on the Mac that makes releases:
 
    The team ID is on developer.apple.com under Membership details.
 
-The released app uses the plain `AppIcon.icns`: the custom Finder icon that
-`build.sh` stamps on can't be carried by a signed app, so recent macOS may
-show the logo on a rounded-square plate.
-
 ## Troubleshooting
 
 - **Diagnostics.** Open Settings (⌘,). The Diagnostics section updates every
@@ -267,12 +264,11 @@ show the logo on a rounded-square plate.
 ## Licence
 
 The code is under the MIT licence; see [LICENSE](LICENSE). The licence covers
-the code only, not the Canadiens logo in `Resources/`, the stream or the
-scoreboard data.
+the code and the app icon, not the stream or the scoreboard data.
 
 ## Not affiliated
 
 Not affiliated with or endorsed by TSN, Bell Media, the NHL, the Montreal
 Canadiens or Apple. The stream and the scoreboard feed belong to their
-owners, and the Canadiens logo used as the app icon is a trademark of the
-club.
+owners. The app icon is an original drawing of a tabletop radio, not the club's
+logo.
