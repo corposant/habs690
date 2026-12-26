@@ -1,7 +1,7 @@
 #!/bin/bash
-# Builds a signed, notarized Habs690.app for a GitHub release.
+# Builds a signed, notarized Just 690.app for a GitHub release.
 #
-#   ./release.sh    -> build/Habs690-<version>.zip, ready to attach to a release
+#   ./release.sh    -> build/Just690-<version>.zip, ready to attach to a release
 #
 # It builds one app for both Apple silicon and Intel, signs it with your
 # Developer ID, sends it to Apple's notary service, staples the ticket, and
@@ -10,17 +10,17 @@
 #
 # Environment overrides:
 #   SIGN_IDENTITY   signing certificate (default: "Developer ID Application")
-#   NOTARY_PROFILE  notarytool keychain profile (default: "habs690")
+#   NOTARY_PROFILE  notarytool keychain profile (default: "just690")
 set -euo pipefail
 cd "$(dirname "$0")"
 
 OUT="build/release"
 MIN_MACOS="12.0"   # keep in step with LSMinimumSystemVersion in Info.plist
 IDENTITY="${SIGN_IDENTITY:-Developer ID Application}"
-PROFILE="${NOTARY_PROFILE:-habs690}"
+PROFILE="${NOTARY_PROFILE:-just690}"
 VERSION="$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' Info.plist)"
-APP="$OUT/Habs690.app"
-ZIP="build/Habs690-$VERSION.zip"
+APP="$OUT/Just 690.app"
+ZIP="build/Just690-$VERSION.zip"
 
 if ! security find-identity -v -p codesigning | grep -q "$IDENTITY"; then
   echo "No \"$IDENTITY\" certificate in your keychain."
@@ -33,12 +33,12 @@ mkdir -p "$OUT"
 
 echo "Compiling for Apple silicon and Intel…"
 for arch in arm64 x86_64; do
-  swiftc -O -target "$arch-apple-macos$MIN_MACOS" Sources/*.swift -o "$OUT/Habs690-$arch"
+  swiftc -O -target "$arch-apple-macos$MIN_MACOS" Sources/*.swift -o "$OUT/Just690-$arch"
 done
-lipo -create "$OUT/Habs690-arm64" "$OUT/Habs690-x86_64" -output "$OUT/Habs690"
+lipo -create "$OUT/Just690-arm64" "$OUT/Just690-x86_64" -output "$OUT/Just690"
 
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
-cp "$OUT/Habs690" "$APP/Contents/MacOS/Habs690"
+cp "$OUT/Just690" "$APP/Contents/MacOS/Just690"
 cp Info.plist "$APP/Contents/Info.plist"
 cp Resources/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
 

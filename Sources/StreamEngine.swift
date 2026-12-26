@@ -35,7 +35,7 @@ final class StreamEngine: NSObject, URLSessionDataDelegate {
     private let analyzer: SpectrumAnalyzer
     private let engine = AVAudioEngine()
     private let node = AVAudioPlayerNode()
-    private let queue = DispatchQueue(label: "local.gadget.habs690.stream")
+    private let queue = DispatchQueue(label: "local.gadget.just690.stream")
 
     // Everything below is only touched on `queue`.
     private var run = 0

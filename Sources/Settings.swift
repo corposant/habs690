@@ -65,7 +65,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
 
         let window = NSWindow(contentRect: .zero, styleMask: [.titled, .closable],
                               backing: .buffered, defer: true)
-        window.title = "Habs690 Settings"
+        window.title = "Just 690 Settings"
         window.isReleasedWhenClosed = false
         super.init(window: window)
         window.delegate = self

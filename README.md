@@ -1,25 +1,26 @@
-# Habs690
+# Just 690
 
-A tiny floating macOS gadget that plays the TSN 690 Montreal live radio stream,
-styled after the iTunes 5/6 mini player. Its display switches between a
-spectrum analyzer and the Canadiens game clock and score.
+A tiny floating macOS gadget that plays the TSN 690 Montreal live radio stream.
+One click, one station, light on your Mac. It is styled after the iTunes 5/6
+mini player, and its display switches between a spectrum analyzer and the
+Canadiens game clock and score.
 
 A personal project for fellow fans. Download it from
 [Releases](https://github.com/corposant/habs690/releases), or build it from
 source on your own Mac. See [Install](#install).
 
 
-<img width="601" height="342" alt="habs690" src="https://github.com/user-attachments/assets/59ac3135-fc6e-46ac-b582-a32f58724cd2" />
+<img width="601" height="342" alt="The gadget showing the spectrum analyzer" src="https://github.com/user-attachments/assets/59ac3135-fc6e-46ac-b582-a32f58724cd2" />
 
-<img width="543" height="279" alt="habs_score" src="https://github.com/user-attachments/assets/d115a46d-1a94-44ff-8586-640d6de720c1" />
+<img width="543" height="279" alt="The gadget showing the score" src="https://github.com/user-attachments/assets/d115a46d-1a94-44ff-8586-640d6de720c1" />
 
 ## Install
 
 ### Download
 
-1. Get `Habs690-<version>.zip` from the latest
+1. Get `Just690-<version>.zip` from the latest
    [release](https://github.com/corposant/habs690/releases).
-2. Double-click it to unzip, and drag `Habs690.app` into your Applications
+2. Double-click it to unzip, and drag `Just 690.app` into your Applications
    folder.
 3. Open it. The app is signed and notarized by Apple, so it opens without a
    warning. Playback starts straight away.
@@ -48,19 +49,21 @@ cd habs690
 Or download the source of a [release](https://github.com/corposant/habs690/releases),
 unzip it, and run `./build.sh` in that folder.
 
-`build.sh` compiles everything in `Sources/`, installs `Habs690.app` into
+`build.sh` compiles everything in `Sources/`, installs `Just 690.app` into
 `~/Applications` (replacing any earlier copy) and launches it. Playback starts
-straight away. `./build.sh --no-install` only compiles, into `build/Habs690`.
+straight away. `./build.sh --no-install` only compiles, into `build/Just690`.
 
 **Update:** `git pull`, then `./build.sh` again. It stops the running gadget,
-replaces the app and relaunches it.
+replaces the app and relaunches it. If you have the app under its old name,
+Habs690, `build.sh` moves that copy to the Trash, and Just 690 keeps its
+settings.
 
-**Uninstall:** quit the gadget, drag `Habs690.app` to the Trash (from
+**Uninstall:** quit the gadget, drag `Just 690.app` to the Trash (from
 Applications, or `~/Applications` if you built it),
 and optionally clear its saved settings:
 
 ```
-defaults delete local.gadget.habs690
+defaults delete local.gadget.just690
 ```
 
 ## Using it
@@ -166,7 +169,7 @@ Outside `Sources/`:
 | `release.sh` | Build a signed, notarized zip for a GitHub release. |
 | `Info.plist` | The app's name, identifier and settings (plain-http streams allowed). |
 | `Resources/AppIcon.icns` | The app icon, as installed. |
-| `Resources/AppIcon.svg` | The icon's drawing, kept as the editable source. `AppIcon-32.svg` and `AppIcon-16.svg` are simpler drawings for those two sizes. |
+| `Resources/AppIcon.svg` | The icon's drawing, kept as the editable source. `AppIcon-32.svg` and `AppIcon-16.svg` are simpler drawings for the small sizes. |
 | `Resources/AppIcon.png` | The same icon as a 1024-pixel PNG. |
 
 ### How the pieces fit
@@ -216,7 +219,7 @@ audio.
 
 `./release.sh` builds one app for Apple silicon and Intel, signs it with a
 Developer ID certificate, has Apple notarize it, and leaves
-`build/Habs690-<version>.zip` ready to attach to a GitHub release. Bump
+`build/Just690-<version>.zip` ready to attach to a GitHub release. Bump
 `CFBundleShortVersionString` and `CFBundleVersion` in `Info.plist` first.
 
 One-time setup, on the Mac that makes releases:
@@ -229,7 +232,7 @@ One-time setup, on the Mac that makes releases:
 3. **Store it** in the keychain under the profile name the script uses:
 
    ```
-   xcrun notarytool store-credentials habs690 \
+   xcrun notarytool store-credentials just690 \
      --apple-id <your Apple ID> --team-id <your team ID> --password <app-specific password>
    ```
 
@@ -269,6 +272,5 @@ the code and the app icon, not the stream or the scoreboard data.
 ## Not affiliated
 
 Not affiliated with or endorsed by TSN, Bell Media, the NHL, the Montreal
-Canadiens or Apple. The stream and the scoreboard feed belong to their
-owners. The app icon is an original drawing of a tabletop radio, not the club's
-logo.
+Canadiens or Apple. This is not the station's own app; the name says which
+frequency it plays. The stream and the scoreboard feed belong to their owners.
